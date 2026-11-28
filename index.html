@@ -14,10 +14,10 @@
 <a class="skip" href="#main">Skip to content</a>
 
 <nav class="topnav" aria-label="Sections">
-  <a href="#video">Video</a>
   <a href="#benchmark">Benchmark</a>
   <a href="#rewam">ReWAM</a>
   <a href="#results">Results</a>
+  <a href="#video">Video</a>
   <a href="#cite">Cite</a>
 </nav>
 
@@ -31,140 +31,166 @@
     <div class="hero-meta">
       <p class="byline">Anonymous authors. Paper under review.</p>
       <ul class="links">
-        <li><a class="btn primary" href="#video">Watch the 3-minute video</a></li>
+        <li><a class="btn primary" href="#benchmark">Explore the benchmark</a></li>
+        <li><a class="btn" href="#video">Watch the 3-minute video</a></li>
         <li><span class="btn off" aria-disabled="true">Paper, available after review</span></li>
-        <li><span class="btn off" aria-disabled="true">Code and benchmark, coming</span></li>
       </ul>
     </div>
   </div>
 </header>
 
-<section class="demo wrap" aria-labelledby="demo-title">
-  <h2 id="demo-title" class="demo-title">One history, three possible instructions</h2>
-  <p class="demo-intro">Watch what the robot watches, then choose the instruction yourself. All three start from the same scene, and each needs a different part of the history.</p>
+<section class="demo wrap panel" aria-labelledby="demo-title">
+  <div class="demo-head">
+    <h2 id="demo-title">One history, three possible instructions</h2>
+    <p id="demo-status" class="status" aria-live="polite">The robot is watching three blocks being moved. It has no task yet.</p>
+  </div>
 
   <div class="demo-grid">
     <div class="stage">
       <video id="demo-history" muted playsinline preload="auto" poster="static/media/demo_start.jpg" src="static/media/demo_history.mp4"></video>
-      <video id="demo-red" class="rollout" muted playsinline preload="metadata" src="static/media/demo_red.mp4" hidden></video>
-      <video id="demo-green" class="rollout" muted playsinline preload="metadata" src="static/media/demo_green.mp4" hidden></video>
-      <video id="demo-blue" class="rollout" muted playsinline preload="metadata" src="static/media/demo_blue.mp4" hidden></video>
+      <video id="demo-red" muted playsinline preload="metadata" src="static/media/demo_red.mp4" hidden></video>
+      <video id="demo-green" muted playsinline preload="metadata" src="static/media/demo_green.mp4" hidden></video>
+      <video id="demo-blue" muted playsinline preload="metadata" src="static/media/demo_blue.mp4" hidden></video>
       <span id="demo-chip" class="chip">History</span>
     </div>
-
-    <div class="panel">
-      <p id="demo-status" class="status" aria-live="polite">The robot is watching three blocks being moved. It has no task yet.</p>
-      <div class="choices" role="group" aria-label="Choose the instruction">
-        <button type="button" class="choice" data-col="red"><span class="dot red"></span><span>Move the grey block along the path the <b class="t-red">red</b> block took.</span></button>
-        <button type="button" class="choice" data-col="green"><span class="dot green"></span><span>Move the grey block along the path the <b class="t-green">green</b> block took.</span></button>
-        <button type="button" class="choice" data-col="blue"><span class="dot blue"></span><span>Move the grey block along the path the <b class="t-blue">blue</b> block took.</span></button>
-      </div>
-      <div id="demo-read" class="read" hidden>
-        <p class="read-label">Chunks ReWAM-Sup reads in detail at this step</p>
-        <div class="thumbs">
-          <figure><div class="thumb"></div><figcaption></figcaption></figure>
-          <figure><div class="thumb"></div><figcaption></figcaption></figure>
-          <figure><div class="thumb"></div><figcaption></figcaption></figure>
-        </div>
-      </div>
-      <button type="button" id="demo-replay" class="textbtn">Replay the history</button>
+    <div class="wallbox">
+      <div id="wall" class="wall" role="img" aria-label="The stored history as a mosaic of 123 chunks in reading order. The red block moves first, then the green block, then the blue block."></div>
+      <ul class="keys">
+        <li><span class="key red"></span>red block moves</li>
+        <li><span class="key green"></span>green block moves</li>
+        <li><span class="key blue"></span>blue block moves</li>
+        <li><span class="key read"></span>read in detail now</li>
+      </ul>
     </div>
   </div>
 
-  <div class="strip-block">
-    <div id="demo-strip" class="strip" role="img" aria-label="The stored history as 123 chunks. The red block moves first, then the green block, then the blue block."></div>
-    <div id="demo-seglabels" class="seglabels" aria-hidden="true"></div>
-    <p class="strip-note">Each tile is one stored chunk of the history; all 123 are kept. Dark tiles are the three that are read in detail for the current action. This is a real ReWAM-Sup rollout from the benchmark evaluation.</p>
+  <div id="demo-choices" class="choices" role="group" aria-label="Choose the instruction">
+    <button type="button" class="choice" data-col="red"><span class="dot red"></span><span>Move the grey block along the path the <b class="t-red">red</b> block took.</span></button>
+    <button type="button" class="choice" data-col="green"><span class="dot green"></span><span>Move the grey block along the path the <b class="t-green">green</b> block took.</span></button>
+    <button type="button" class="choice" data-col="blue"><span class="dot blue"></span><span>Move the grey block along the path the <b class="t-blue">blue</b> block took.</span></button>
   </div>
+  <p class="fine">Each tile is one stored chunk of the history, in reading order; all 123 are kept. The enlarged tiles are the three being read in detail for the current action. These are real ReWAM-Sup rollouts from the evaluation. <button type="button" id="demo-replay" class="textbtn">Replay the history</button></p>
 </section>
 
-<section id="video" class="wrap block">
-  <h2>The project in three minutes</h2>
-  <video class="overview" controls preload="none" playsinline poster="static/media/mosaic_overview.jpg" src="static/media/mosaic_overview.mp4"></video>
-</section>
-
-<section class="wrap block prose-block">
+<section class="wrap block">
   <h2>Abstract</h2>
-  <p>Humans often experience daily events without knowing which details a later request will need. Motivated by this, we formulate late-bound manipulation, where a robot collects experience before receiving its task instruction. In this setting, the current observation alone is insufficient, and only a task-dependent part of history is useful. Existing memory policies typically process the full history, yet more history is not better. Irrelevant past events distract execution while driving up GPU memory use and latency. To this end, prior methods commonly compress the entire history, which is lossy and drops fine details before the task is known.</p>
-  <p>To study this problem, we introduce MOSAIC, a benchmark that pairs a shared history and starting state with different later instructions, along with ground-truth annotations of the relevant events. We further introduce ReWAM, a sparse-retrieval framework for world–action modeling, with three baselines (ReWAM-Native, ReWAM-Sup, and ReWAM-Agent). Each baseline retains detailed visual history in memory and reads a few task-relevant chunks at inference. Experiments show that full-history conditioning works for simple tasks, whereas temporal, relational, and trajectory tasks require selective recall. Controlled interventions further separate failures in finding past evidence from failures in using it, while sparse access keeps inference latency nearly constant over long histories.</p>
+  <div class="abstract">
+    <p>Humans often experience daily events without knowing which details a later request will need. Motivated by this, we formulate late-bound manipulation, where a robot collects experience before receiving its task instruction. In this setting, the current observation alone is insufficient, and only a task-dependent part of history is useful. Existing memory policies typically process the full history, yet more history is not better. Irrelevant past events distract execution while driving up GPU memory use and latency. To this end, prior methods commonly compress the entire history, which is lossy and drops fine details before the task is known.</p>
+    <p>To study this problem, we introduce MOSAIC, a benchmark that pairs a shared history and starting state with different later instructions, along with ground-truth annotations of the relevant events. We further introduce ReWAM, a sparse-retrieval framework for world–action modeling, with three baselines (ReWAM-Native, ReWAM-Sup, and ReWAM-Agent). Each baseline retains detailed visual history in memory and reads a few task-relevant chunks at inference. Experiments show that full-history conditioning works for simple tasks, whereas temporal, relational, and trajectory tasks require selective recall. Controlled interventions further separate failures in finding past evidence from failures in using it, while sparse access keeps inference latency nearly constant over long histories.</p>
+  </div>
 </section>
 
 <section id="benchmark" class="wrap block">
   <h2>Seven tasks, several instructions per history</h2>
-  <p class="section-intro">Every MOSAIC history contains several events that could matter later. It is paired with multiple instructions that share the same history and the same starting state, and each instruction is annotated with the keyframes it depends on, so finding the evidence can be measured separately from using it.</p>
-  <div id="tasks" class="tasks"></div>
+  <p class="section-intro">Every MOSAIC history contains several events that could matter later. It is paired with several instructions that share the same starting state, and each instruction is annotated with the moments it depends on. Pick a task, an instruction and a model to watch what was retrieved and how the rollout ended.</p>
+
+  <div id="ex" class="ex panel">
+    <div id="ex-tabs" class="ex-tabs" role="tablist" aria-label="Task"></div>
+
+    <div class="ex-head">
+      <div>
+        <h3 id="ex-name"></h3>
+        <p id="ex-demand" class="demand"></p>
+      </div>
+      <p id="ex-blurb" class="blurb"></p>
+    </div>
+
+    <div class="ex-instr">
+      <span class="ctl-label" id="ex-instr-label">Instruction</span>
+      <div id="ex-chips" class="chips" role="radiogroup" aria-labelledby="ex-instr-label"></div>
+      <p id="ex-prompt" class="prompt"></p>
+    </div>
+
+    <div class="ex-body">
+      <div class="ex-stagecol">
+        <div class="stage">
+          <video id="ex-video" muted playsinline preload="none"></video>
+          <span id="ex-chip" class="chip">Start state</span>
+          <span id="ex-verdict" class="verdict" hidden></span>
+        </div>
+        <div class="ex-actions">
+          <button type="button" id="ex-play" class="btn small primary">Play the rollout</button>
+          <button type="button" id="ex-history" class="btn small">Watch the history</button>
+        </div>
+      </div>
+
+      <div class="ex-right">
+        <div id="ex-grid" class="tl"></div>
+        <p id="ex-needs" class="needs"></p>
+        <div class="ex-readrow">
+          <p class="read-label" id="ex-read-label"></p>
+          <div id="ex-read" class="thumbs"></div>
+        </div>
+      </div>
+    </div>
+    <p class="fine" id="ex-note">One evaluation scene per task, with every instruction and all three ReWAM variants shown as they ran. Marks are the chunks a model reads in detail; the selected model’s marks follow its rollout. Aggregate results over 100 episodes per task are below.</p>
+  </div>
 </section>
 
-<section id="rewam" class="wrap block">
-  <h2>ReWAM keeps everything and reads little</h2>
-  <p class="section-intro">ReWAM is a retrieval-augmented world–action model. It cannot know in advance which moment will matter, so it stores all of them, and when the instruction arrives it reads only a few in detail.</p>
-  <figure class="figure">
-    <video data-autoplay muted loop playsinline preload="none" poster="static/media/fig_rewam.jpg" src="static/media/fig_rewam.mp4"></video>
-  </figure>
-  <ol class="steps">
-    <li><h3>Write</h3><p>While the task is unknown, every chunk is kept: its detailed visual features, plus a few register tokens that summarise it.</p></li>
-    <li><h3>Score</h3><p>When the instruction arrives, instruction-informed video queries rank every stored chunk through its registers.</p></li>
-    <li><h3>Read</h3><p>Prediction attends to all registers, the latest chunk, and the detailed features of only the top three chunks. At 145 chunks that is about 30 times fewer tokens than LingBot-VA, which attends densely over the whole history.</p></li>
-  </ol>
-  <div class="variants">
-    <div class="variant"><h3><span class="swatch native"></span>ReWAM-Native</h3><p>Learns which chunks to select from the prediction objective alone.</p></div>
-    <div class="variant"><h3><span class="swatch sup"></span>ReWAM-Sup</h3><p>Adds supervision from MOSAIC's keyframe annotations.</p></div>
-    <div class="variant"><h3><span class="swatch agent"></span>ReWAM-Agent</h3><p>Lets an external reasoning agent select the evidence at inference.</p></div>
+<section id="rewam" class="band">
+  <div class="wrap">
+    <h2>ReWAM keeps everything and reads little</h2>
+    <p class="section-intro">ReWAM is a retrieval-augmented world–action model. It cannot know in advance which moment will matter, so it stores all of them, and when the instruction arrives it reads only a few in detail. Step through one real decision.</p>
+
+    <div class="rw">
+      <div class="rw-steps" role="tablist" aria-label="Step">
+        <button type="button" class="rw-step" role="tab" data-step="0"><span class="n">1</span><span><b>Write</b>While the task is unknown, keep every chunk: its detailed features, plus a register that summarises it.</span></button>
+        <button type="button" class="rw-step" role="tab" data-step="1"><span class="n">2</span><span><b>Score</b>When the instruction arrives, rank every stored chunk through its register.</span></button>
+        <button type="button" class="rw-step" role="tab" data-step="2"><span class="n">3</span><span><b>Read</b>Predict from all registers, the latest chunk, and the detailed features of only the top three.</span></button>
+      </div>
+
+      <div class="rw-canvas">
+        <div class="rw-top">
+          <p id="rw-instruction" class="rw-instruction"></p>
+          <div class="seg dark" role="radiogroup" aria-label="Who selects the chunks" id="rw-model">
+            <button type="button" role="radio" data-model="native">ReWAM-Native</button>
+            <button type="button" role="radio" data-model="sup">ReWAM-Sup</button>
+            <button type="button" role="radio" data-model="agent">ReWAM-Agent</button>
+          </div>
+        </div>
+        <div class="rw-scroll"><svg id="rw-svg" viewBox="0 0 760 384" role="img" aria-label="Memory of 123 stored chunks with their retrieval scores and the chunks that are read"></svg></div>
+        <p id="rw-caption" class="rw-caption" aria-live="polite"></p>
+      </div>
+    </div>
+
+    <div class="variants">
+      <div class="variant"><h3><span class="swatch native"></span>ReWAM-Native</h3><p>Learns which chunks to select from the prediction objective alone.</p></div>
+      <div class="variant"><h3><span class="swatch sup"></span>ReWAM-Sup</h3><p>Adds supervision from MOSAIC’s keyframe annotations.</p></div>
+      <div class="variant"><h3><span class="swatch agent"></span>ReWAM-Agent</h3><p>Lets an external reasoning agent select the evidence at inference.</p></div>
+      <div class="variant"><h3>At 145 chunks</h3><p>About 30 times fewer tokens read than LingBot-VA, which attends densely over the whole history.</p></div>
+    </div>
   </div>
 </section>
 
 <section id="results" class="wrap block">
   <h2>Results</h2>
 
-  <h3 class="sub">Success on MOSAIC follows how well the evidence is selected</h3>
-  <div class="tablewrap">
-  <table class="data" id="tbl-mosaic">
-    <thead>
-      <tr><th rowspan="2" scope="col" class="l">Task</th><th rowspan="2" scope="col">FastWAM</th><th rowspan="2" scope="col">Mem0</th><th rowspan="2" scope="col">LingBot-VA</th><th colspan="3" scope="colgroup" class="group">ReWAM</th><th rowspan="2" scope="col" class="ref">Oracle</th></tr>
-      <tr><th scope="col" class="ours">Native</th><th scope="col" class="ours">Sup</th><th scope="col" class="ours">Agent</th></tr>
-    </thead>
-    <tbody>
-      <tr><th scope="row" class="l"><abbr>SRB</abbr> <span class="full">Store and Retrieve Blocks</span></th><td>37</td><td>26</td><td>98</td><td class="ours">98</td><td class="ours best">100</td><td class="ours">98</td><td class="ref">100</td></tr>
-      <tr><th scope="row" class="l"><abbr>SRB6</abbr> <span class="full">Store and Retrieve Blocks (6)</span></th><td>19</td><td>22</td><td>98</td><td class="ours">87</td><td class="ours">82</td><td class="ours best">100</td><td class="ref">100</td></tr>
-      <tr><th scope="row" class="l"><abbr>RBT</abbr> <span class="full">Replay Block Trajectory</span></th><td>0</td><td>0</td><td>0</td><td class="ours">0</td><td class="ours">74</td><td class="ours best">83</td><td class="ref">94</td></tr>
-      <tr><th scope="row" class="l"><abbr>KTH</abbr> <span class="full">Return to K-th Light</span></th><td>12</td><td>11</td><td>45</td><td class="ours">37</td><td class="ours">81</td><td class="ours best">96</td><td class="ref">99</td></tr>
-      <tr><th scope="row" class="l"><abbr>ATH</abbr> <span class="full">Audit Tote History</span></th><td>25</td><td>25</td><td>28</td><td class="ours">29</td><td class="ours">65</td><td class="ours best">85</td><td class="ref">91</td></tr>
-      <tr><th scope="row" class="l"><abbr>CRR</abbr> <span class="full">Calibrate Relay Routes</span></th><td>14</td><td>16</td><td>12</td><td class="ours">10</td><td class="ours">14</td><td class="ours best">97</td><td class="ref">100</td></tr>
-      <tr><th scope="row" class="l"><abbr>SRP</abbr> <span class="full">Scan and Retrieve Parcels</span></th><td>32</td><td>23</td><td>28</td><td class="ours">42</td><td class="ours">38</td><td class="ours best">73</td><td class="ref">98</td></tr>
-    </tbody>
-    <tfoot>
-      <tr><th scope="row" class="l">Average</th><td>19.9</td><td>17.6</td><td>44.1</td><td class="ours">43.3</td><td class="ours">64.9</td><td class="ours best">90.3</td><td class="ref">97.4</td></tr>
-    </tfoot>
-  </table>
+  <div class="res-head">
+    <h3 class="sub" id="mx-title">Success on MOSAIC follows how well the evidence is selected</h3>
+    <div class="res-ctl">
+      <div class="seg" role="radiogroup" aria-label="What to show" id="mx-view">
+        <button type="button" role="radio" data-view="success">Task success</button>
+        <button type="button" role="radio" data-view="retrieval">Evidence retrieval</button>
+      </div>
+      <div class="seg" role="radiogroup" aria-label="Retrieval metric" id="mx-metric" hidden>
+        <button type="button" role="radio" data-metric="0">Hit</button>
+        <button type="button" role="radio" data-metric="1">Recall</button>
+        <button type="button" role="radio" data-metric="2">Full coverage</button>
+      </div>
+    </div>
   </div>
-  <p class="tablecap">Manipulation success on MOSAIC (%), 100 episodes per task. Oracle is trained and evaluated with ground-truth evidence and is a reference, not a method.</p>
-  <p class="takeaway">Attending to the full history is enough for simple object–location recall. Trajectory, temporal, conjunction and relational tasks need the right evidence to be picked out, and success rises as selection improves from Native to Sup to Agent.</p>
+  <div class="tablewrap"><table class="data bars" id="mx"></table></div>
+  <p class="tablecap" id="mx-cap"></p>
 
   <h3 class="sub">On RMBench, sparse retrieval stays on par with LingBot-VA</h3>
-  <div class="tablewrap">
-  <table class="data">
-    <thead><tr><th scope="col" class="l">Task</th><th scope="col">FastWAM</th><th scope="col">Mem0</th><th scope="col">LingBot-VA</th><th scope="col" class="ours">ReWAM-Native</th></tr></thead>
-    <tbody>
-      <tr><th scope="row" class="l">Put Back Block</th><td>0</td><td>90</td><td class="best">100</td><td class="ours best">100</td></tr>
-      <tr><th scope="row" class="l">Rearrange Blocks</th><td>10</td><td>89</td><td class="best">100</td><td class="ours best">100</td></tr>
-      <tr><th scope="row" class="l">Swap T</th><td>18</td><td>14</td><td>88</td><td class="ours best">93</td></tr>
-      <tr><th scope="row" class="l">Swap Blocks</th><td>5</td><td>67</td><td>93</td><td class="ours best">98</td></tr>
-      <tr><th scope="row" class="l">Battery Try</th><td>16</td><td>28</td><td>39</td><td class="ours best">44</td></tr>
-      <tr><th scope="row" class="l">Observe &amp; Pick Up</th><td>12</td><td>4</td><td class="best">19</td><td class="ours">14</td></tr>
-      <tr><th scope="row" class="l">Cover Blocks</th><td>0</td><td>68</td><td>86</td><td class="ours best">93</td></tr>
-      <tr><th scope="row" class="l">Press Button</th><td>0</td><td>0</td><td class="best">57</td><td class="ours">48</td></tr>
-      <tr><th scope="row" class="l">Blocks Ranking Try</th><td>11</td><td>18</td><td class="best">100</td><td class="ours best">100</td></tr>
-    </tbody>
-    <tfoot><tr><th scope="row" class="l">Average</th><td>8.0</td><td>42.0</td><td>75.8</td><td class="ours best">76.7</td></tr></tfoot>
-  </table>
-  </div>
+  <div class="tablewrap"><table class="data bars" id="rmb"></table></div>
   <p class="tablecap">Manipulation success on RMBench (%), nine memory-dependent tasks where the goal is known from the start.</p>
 
   <div class="charts">
     <figure class="chart">
       <h3 class="sub">Selective access stays robust as irrelevant history grows</h3>
       <div id="chart-robust" class="plot"></div>
-      <figcaption>Success (%) on Return to K-th Light as irrelevant chunks are inserted into the history. LingBot-VA collapses once the history is long; ReWAM-Sup declines gradually.</figcaption>
+      <figcaption>Success (%) on Return to K-th Light as irrelevant chunks are inserted into the history. LingBot-VA collapses once the history is long; ReWAM-Sup declines gradually. Click a name to hide or show its line.</figcaption>
     </figure>
     <figure class="chart">
       <h3 class="sub">Latency stays nearly constant as history grows</h3>
@@ -174,10 +200,30 @@
   </div>
 
   <h3 class="sub">Task success follows retrieval success</h3>
-  <p class="section-intro">On Audit Tote History, ReWAM-Sup succeeds in 64 of the 68 episodes where it retrieves all the required evidence, and in 1 of the 32 where it misses any. Below, one history with two instructions shows both outcomes.</p>
-  <figure class="figure">
-    <video data-autoplay muted loop playsinline preload="none" poster="static/media/fig_ath.jpg" src="static/media/fig_ath.mp4"></video>
-  </figure>
+  <p class="section-intro">Each mark is one of the 100 Audit Tote History episodes run with ReWAM-Sup. The task needs two past tote visits. Squares succeeded and circles failed; the fill shows how many of the two visits the first retrieval found.</p>
+  <div class="wf panel">
+    <div class="wf-ctl">
+      <div class="seg" role="radiogroup" aria-label="Group the episodes" id="wf-group">
+        <button type="button" role="radio" data-group="evidence">Group by evidence found</button>
+        <button type="button" role="radio" data-group="outcome">Group by outcome</button>
+      </div>
+      <ul class="keys">
+        <li><span class="sq ok f2"></span>success</li>
+        <li><span class="sq bad f2"></span>failure</li>
+        <li><span class="sq neutral f2"></span>both visits found</li>
+        <li><span class="sq neutral f1"></span>one found</li>
+        <li><span class="sq neutral f0"></span>none found</li>
+      </ul>
+    </div>
+    <div id="wf" class="wf-groups"></div>
+    <p id="wf-tip" class="wf-tip" aria-live="polite">Hover or tap a mark to see the episode.</p>
+    <p class="wf-more"><button type="button" class="btn small" id="wf-explore">See one of these histories in the explorer</button></p>
+  </div>
+</section>
+
+<section id="video" class="wrap block">
+  <h2>The project in three minutes</h2>
+  <video class="overview" controls preload="none" playsinline poster="static/media/mosaic_overview.jpg" src="static/media/mosaic_overview.mp4"></video>
 </section>
 
 <section id="cite" class="wrap block">
