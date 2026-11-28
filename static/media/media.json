@@ -1,0 +1,609 @@
+{
+ "demo": {
+  "chunks": 123,
+  "history_seconds": 9.0,
+  "prefix_prompt": "Watch each block move around the mats and return.",
+  "rollouts": {
+   "red": {
+    "prompt": "Move the grey block along the path the red block took.",
+    "seconds": 5.533,
+    "success": true,
+    "evidence": [
+     [
+      6,
+      7
+     ],
+     [
+      12,
+      13
+     ],
+     [
+      19,
+      20
+     ],
+     [
+      26
+     ],
+     [
+      32,
+      33
+     ]
+    ],
+    "span": [
+     6,
+     34
+    ],
+    "calls": [
+     [
+      6,
+      12,
+      32
+     ],
+     [
+      6,
+      12,
+      32
+     ],
+     [
+      6,
+      12,
+      32
+     ],
+     [
+      6,
+      12,
+      32
+     ],
+     [
+      6,
+      12,
+      19
+     ],
+     [
+      6,
+      12,
+      19
+     ],
+     [
+      6,
+      12,
+      19
+     ],
+     [
+      6,
+      12,
+      19
+     ],
+     [
+      6,
+      12,
+      19
+     ],
+     [
+      6,
+      12,
+      19
+     ],
+     [
+      6,
+      12,
+      19
+     ],
+     [
+      6,
+      12,
+      19
+     ],
+     [
+      6,
+      12,
+      19
+     ],
+     [
+      12,
+      19,
+      26
+     ],
+     [
+      6,
+      12,
+      19
+     ],
+     [
+      12,
+      19,
+      26
+     ],
+     [
+      12,
+      19,
+      26
+     ],
+     [
+      12,
+      19,
+      26
+     ],
+     [
+      12,
+      19,
+      26
+     ],
+     [
+      12,
+      19,
+      26
+     ],
+     [
+      12,
+      19,
+      26
+     ],
+     [
+      12,
+      19,
+      26
+     ],
+     [
+      19,
+      26,
+      32
+     ],
+     [
+      19,
+      26,
+      32
+     ],
+     [
+      19,
+      26,
+      32
+     ],
+     [
+      19,
+      26,
+      32
+     ],
+     [
+      19,
+      26,
+      32
+     ],
+     [
+      19,
+      26,
+      32
+     ],
+     [
+      19,
+      26,
+      32
+     ],
+     [
+      19,
+      26,
+      32
+     ],
+     [
+      6,
+      26,
+      32
+     ]
+    ]
+   },
+   "green": {
+    "prompt": "Move the grey block along the path the green block took.",
+    "seconds": 5.356,
+    "success": true,
+    "evidence": [
+     [
+      45,
+      46
+     ],
+     [
+      52,
+      53
+     ],
+     [
+      59,
+      60
+     ],
+     [
+      65,
+      66
+     ],
+     [
+      72,
+      73
+     ]
+    ],
+    "span": [
+     45,
+     74
+    ],
+    "calls": [
+     [
+      46,
+      52,
+      72
+     ],
+     [
+      46,
+      52,
+      72
+     ],
+     [
+      46,
+      52,
+      72
+     ],
+     [
+      46,
+      52,
+      72
+     ],
+     [
+      46,
+      52,
+      72
+     ],
+     [
+      46,
+      52,
+      59
+     ],
+     [
+      46,
+      52,
+      59
+     ],
+     [
+      46,
+      52,
+      59
+     ],
+     [
+      46,
+      52,
+      59
+     ],
+     [
+      46,
+      52,
+      59
+     ],
+     [
+      46,
+      52,
+      59
+     ],
+     [
+      46,
+      52,
+      59
+     ],
+     [
+      46,
+      52,
+      59
+     ],
+     [
+      46,
+      52,
+      59
+     ],
+     [
+      52,
+      59,
+      66
+     ],
+     [
+      52,
+      59,
+      66
+     ],
+     [
+      52,
+      59,
+      66
+     ],
+     [
+      52,
+      59,
+      66
+     ],
+     [
+      52,
+      59,
+      66
+     ],
+     [
+      59,
+      66,
+      72
+     ],
+     [
+      59,
+      66,
+      72
+     ],
+     [
+      59,
+      66,
+      72
+     ],
+     [
+      59,
+      66,
+      72
+     ],
+     [
+      59,
+      66,
+      72
+     ],
+     [
+      59,
+      66,
+      72
+     ],
+     [
+      59,
+      66,
+      72
+     ],
+     [
+      59,
+      66,
+      72
+     ],
+     [
+      59,
+      66,
+      72
+     ],
+     [
+      59,
+      66,
+      72
+     ],
+     [
+      59,
+      66,
+      72
+     ]
+    ]
+   },
+   "blue": {
+    "prompt": "Move the grey block along the path the blue block took.",
+    "seconds": 5.533,
+    "success": true,
+    "evidence": [
+     [
+      85,
+      86
+     ],
+     [
+      92
+     ],
+     [
+      98,
+      99
+     ],
+     [
+      105,
+      106
+     ],
+     [
+      112,
+      113
+     ]
+    ],
+    "span": [
+     85,
+     114
+    ],
+    "calls": [
+     [
+      86,
+      92,
+      112
+     ],
+     [
+      86,
+      92,
+      112
+     ],
+     [
+      86,
+      92,
+      112
+     ],
+     [
+      86,
+      92,
+      112
+     ],
+     [
+      86,
+      92,
+      99
+     ],
+     [
+      86,
+      92,
+      99
+     ],
+     [
+      86,
+      92,
+      99
+     ],
+     [
+      86,
+      92,
+      99
+     ],
+     [
+      86,
+      92,
+      99
+     ],
+     [
+      86,
+      92,
+      99
+     ],
+     [
+      86,
+      92,
+      99
+     ],
+     [
+      86,
+      92,
+      99
+     ],
+     [
+      86,
+      92,
+      99
+     ],
+     [
+      86,
+      92,
+      99
+     ],
+     [
+      86,
+      92,
+      99
+     ],
+     [
+      86,
+      92,
+      99
+     ],
+     [
+      92,
+      99,
+      105
+     ],
+     [
+      92,
+      99,
+      105
+     ],
+     [
+      92,
+      99,
+      105
+     ],
+     [
+      92,
+      99,
+      105
+     ],
+     [
+      92,
+      99,
+      105
+     ],
+     [
+      92,
+      99,
+      105
+     ],
+     [
+      19,
+      99,
+      105
+     ],
+     [
+      99,
+      105,
+      112
+     ],
+     [
+      99,
+      105,
+      112
+     ],
+     [
+      99,
+      105,
+      112
+     ],
+     [
+      99,
+      105,
+      112
+     ],
+     [
+      99,
+      105,
+      112
+     ],
+     [
+      99,
+      105,
+      112
+     ],
+     [
+      99,
+      105,
+      112
+     ],
+     [
+      99,
+      105,
+      112
+     ]
+    ]
+   }
+  },
+  "sprite": {
+   "cols": 16,
+   "rows": 8,
+   "w": 160,
+   "h": 120
+  }
+ },
+ "tasks": {
+  "srb": {
+   "switch": 6.0,
+   "prompt": "Open the cover hiding the blue block.",
+   "prefix_prompt": "Look at each colored block in turn and cover it again."
+  },
+  "srb6": {
+   "switch": 6.0,
+   "prompt": "Open the cover hiding the blue block.",
+   "prefix_prompt": "Look at each colored block in turn and cover it again."
+  },
+  "rbt": {
+   "switch": 6.0,
+   "prompt": "Move the grey block along the path the green block took.",
+   "prefix_prompt": "Watch each block move around the mats and return."
+  },
+  "kth6": {
+   "switch": 6.0,
+   "prompt": "Return the block to its position on the conveyor when the indicator light turned on for the first time.",
+   "prefix_prompt": "Observe the block's transport and the shared indicator light."
+  },
+  "audit": {
+   "switch": 6.0,
+   "prompt": "Press the quarantine button for the tote that previously held both the blue package and the green package, at different times.",
+   "prefix_prompt": "Watch which products pass through each reusable tote. Each product is returned to staging after inspection. Remember all past contents."
+  },
+  "crr": {
+   "switch": 6.0,
+   "prompt": "Activate production line 1 using the main control panel. Do not use the relay test buttons.",
+   "prefix_prompt": "Observe the input-to-relay diagnostics and relay-to-production-line tests. Remember both connections so you can later activate a requested line using the main panel."
+  },
+  "parcels": {
+   "switch": 6.0,
+   "prompt": "Retrieve parcel number 2 from the shelf and put it on the pickup pad. Leave the other parcels on the shelf.",
+   "prefix_prompt": "Watch each parcel's number in the scanner and remember where the robot shelves it."
+  }
+ }
+}
