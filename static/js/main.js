@@ -1,835 +1,616 @@
 (function () {
   'use strict';
-  var M = window.MOSAIC;
-  var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var NS = 'http://www.w3.org/2000/svg';
-  var $ = function (s, r) { return (r || document).querySelector(s); };
-  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  const M = window.MOSAIC;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const $ = (s, r) => (r || document).querySelector(s);
+  const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+  const clamp = (x, a, b) => Math.min(Math.max(x, a), b);
   function el(tag, cls, text) {
-    var e = document.createElement(tag);
+    const e = document.createElement(tag);
     if (cls) e.className = cls;
     if (text != null) e.textContent = text;
     return e;
   }
   function svg(tag, attrs, text) {
-    var e = document.createElementNS(NS, tag);
-    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const k in attrs) if (attrs[k] != null) e.setAttribute(k, attrs[k]);
     if (text != null) e.textContent = text;
     return e;
   }
-  function play(v) { var p = v.play(); if (p && p.catch) p.catch(function () {}); }
+  function button(cls, text) { const b = el('button', cls, text); b.type = 'button'; return b; }
+  function play(v) { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
+  // show one whole frame of a sprite sheet
   function sprite(node, ch, cols, rows) {
-    node.style.backgroundSize = (cols * 100) + '% ' + (rows * 100) + '%';
-    node.style.backgroundPosition = (cols > 1 ? (ch % cols) / (cols - 1) * 100 : 0) + '% '
-      + (rows > 1 ? Math.floor(ch / cols) / (rows - 1) * 100 : 0) + '%';
+    node.style.backgroundSize = cols * 100 + '% ' + rows * 100 + '%';
+    node.style.backgroundPosition = (cols > 1 ? ch % cols / (cols - 1) * 100 : 0) + '% ' + (rows > 1 ? Math.floor(ch / cols) / (rows - 1) * 100 : 0) + '%';
   }
-  function whenVisible(node, fn, threshold) {
-    if (!('IntersectionObserver' in window)) { fn(); return; }
-    var io = new IntersectionObserver(function (es) {
-      if (es[0].isIntersecting) { io.disconnect(); fn(); }
-    }, { threshold: threshold || 0.3 });
-    io.observe(node);
+  // show the middle of a frame in a box that is w wide and h high (frames are 4:3)
+  function slice(node, ch, cols, rows, w, h) {
+    const fw = h * 4 / 3;
+    node.style.backgroundSize = cols * fw + 'px ' + rows * h + 'px';
+    node.style.backgroundPosition = -(ch % cols * fw + (fw - w) / 2) + 'px ' + -Math.floor(ch / cols) * h + 'px';
+  }
+  function onVisible(node, fn, threshold) {
+    new IntersectionObserver((es) => fn(es[es.length - 1].isIntersecting), { threshold: threshold || 0.3 }).observe(node);
+  }
+  function once(node, fn, threshold) {
+    let done = false;
+    onVisible(node, (v) => { if (v && !done) { done = true; fn(); } }, threshold);
+  }
+  function onWidth(node, fn) {
+    let w = 0;
+    new ResizeObserver(() => { const n = node.clientWidth; if (n && n !== w) { w = n; fn(n); } }).observe(node);
   }
   // a group of buttons where exactly one is chosen
   function segmented(root, attr, initial, onChange) {
-    var buttons = $$('button', root);
-    function set(v, silent) {
-      buttons.forEach(function (b) { b.setAttribute('aria-checked', b.dataset[attr] === String(v) ? 'true' : 'false'); });
+    const set = (v, silent) => {
+      $$('button', root).forEach((b) => b.setAttribute('aria-checked', String(b.dataset[attr] === String(v))));
       if (!silent) onChange(v);
-    }
-    buttons.forEach(function (b) { b.addEventListener('click', function () { set(b.dataset[attr]); }); });
+    };
+    root.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) set(b.dataset[attr]); });
     set(initial, true);
     return set;
   }
-  var COLOR = { red: '#e53935', green: '#43a047', blue: '#1e88e5', cyan: '#00acc1', magenta: '#d81b60', yellow: '#f9a825' };
-  var MODELS = {
-    native: { name: 'ReWAM-Native', color: '#c62828' },
-    sup: { name: 'ReWAM-Sup', color: '#1565c0' },
-    agent: { name: 'ReWAM-Agent', color: '#ef6c00' }
-  };
-  var ORDER = ['native', 'sup', 'agent'];
+  const COLOR = { red: '#e53935', green: '#43a047', blue: '#1e88e5', cyan: '#00acc1', magenta: '#d81b60', yellow: '#f9a825' };
+  const ORDER = ['native', 'sup', 'agent'];
+  const NAME = { native: 'ReWAM-Native', sup: 'ReWAM-Sup', agent: 'ReWAM-Agent' };
 
-  /* ================================================================ hero: one history, three instructions */
+  /* ================================================================ hero: the stored history spells the name */
   (function hero() {
-    var D = M.demo, N = D.chunks, cols = ['red', 'green', 'blue'], WCOLS = 14;
-    var wall = $('#wall'), status = $('#demo-status'), chip = $('#demo-chip');
-    var history = $('#demo-history'), choices = $('#demo-choices');
-    var rollouts = {}, tiles = [], mode = 'history', raf = 0, rowsN = Math.ceil(N / WCOLS);
-    cols.forEach(function (c) { rollouts[c] = $('#demo-' + c); });
-
-    for (var i = 0; i < N; i++) {
-      var t = el('span', 'tile'), cx = i % WCOLS, cy = Math.floor(i / WCOLS);
-      sprite(t, i, D.sprite.cols, D.sprite.rows);
-      cols.forEach(function (c) {
-        var s = D.rollouts[c].span;
-        if (i >= s[0] && i < s[1]) t.classList.add('d-' + c);
+    const D = M.demo, N = D.chunks, COLS = ['red', 'green', 'blue'], SEQ = ['history'].concat(COLS);
+    // 123 cells, one for each stored chunk; time runs left to right, top to bottom in each column
+    const GLYPH = {
+      M: ['XX...XX', 'XXX.XXX', 'XX.X.XX', 'XX...XX', 'XX...XX', 'XX...XX'],
+      O: ['.XXXX.', 'XX..XX', 'XX..XX', 'XX..XX', 'XX..XX', '.XXXX.'],
+      S: ['.XXXX', 'XX...', 'XXXX.', '.XXXX', '...XX', 'XXXX.'],
+      A: ['..XX..', '.XXXX.', 'XX..XX', 'XXXXXX', 'XX..XX', 'XX..XX'],
+      I: ['XX', 'XX', 'XX', 'XX', 'XX', 'XX'],
+      C: ['.XXXX', 'XX...', 'XX...', 'XX...', 'XX...', '.XXXX']
+    };
+    function cells(lines) {
+      const out = [];
+      let wide = 0;
+      lines.forEach((word, li) => {
+        let x = 0;
+        word.split('').forEach((ch) => {
+          const g = GLYPH[ch];
+          for (let cx = 0; cx < g[0].length; cx++) for (let cy = 0; cy < 6; cy++) if (g[cy][cx] === 'X') out.push([x + cx, cy + li * 7]);
+          x += g[0].length + 1;
+        });
+        wide = Math.max(wide, x - 1);
       });
-      // enlarged tiles grow away from the wall's edges
-      t.style.transformOrigin = (cx < 2 ? 'left' : cx > WCOLS - 3 ? 'right' : 'center') + ' '
-        + (cy < 1 ? 'top' : cy >= rowsN - 1 ? 'bottom' : 'center');
-      wall.appendChild(t);
-      tiles.push(t);
+      return { at: out, wide: wide, high: lines.length * 7 - 1 };
     }
+    const field = $('#field'), slots = $$('.slot'), status = $('#demo-status'), chip = $('#demo-chip'), pauseBtn = $('#demo-pause');
+    const video = {};
+    SEQ.forEach((k) => { video[k] = $('#demo-' + k); });
+    const base = [], tiles = [];
+    for (let i = 0; i < N; i++) {
+      const b = el('span', 'cell'), t = el('span', 'tile');
+      COLS.forEach((c) => { const s = D.rollouts[c].span; if (i >= s[0] && i < s[1]) { b.classList.add(c); t.classList.add(c); } });
+      base.push(b); tiles.push(t);
+    }
+    field.append.apply(field, base.concat(tiles));
 
-    function store(upTo) { tiles.forEach(function (t, i) { t.classList.toggle('stored', i < upTo); }); }
-    function hits(sel) { tiles.forEach(function (t, i) { t.classList.toggle('hit', sel.indexOf(i) >= 0); }); }
-    function show(video) {
-      history.hidden = video !== history;
-      cols.forEach(function (c) { rollouts[c].hidden = rollouts[c] !== video; });
+    let pos = [], size = 0, mode = 'history', auto = !reduced, paused = reduced, seen = false, next = 0, holding = [null, null, null];
+    function layout() {
+      const g = cells(field.clientWidth < 620 ? ['MOS', 'AIC'] : ['MOSAIC']);
+      const pitch = field.clientWidth / g.wide;
+      size = pitch - Math.max(1.5, pitch * 0.07);
+      field.style.height = pitch * g.high + 'px';
+      pos = g.at.map((p) => [p[0] * pitch, p[1] * pitch]);
+      tiles.forEach((t, i) => {
+        [base[i], t].forEach((e) => { e.style.width = e.style.height = size + 'px'; });
+        base[i].style.transform = 'translate(' + pos[i][0] + 'px,' + pos[i][1] + 'px)';
+        slice(t, i, D.sprite.cols, D.sprite.rows, size, size);
+        place(i);
+      });
     }
-    function pressed(col) {
-      $$('.choice', choices).forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.col === col ? 'true' : 'false'); });
+    function place(i) {
+      const s = holding.indexOf(i);
+      if (s < 0) { tiles[i].style.transform = 'translate(' + pos[i][0] + 'px,' + pos[i][1] + 'px)'; return; }
+      const f = field.getBoundingClientRect(), r = slots[s].getBoundingClientRect();
+      tiles[i].style.transform = 'translate(' + (r.left - f.left) + 'px,' + (r.top - f.top) + 'px) scale(' + r.width / size + ')';
     }
-    function awaitChoice() {
-      mode = 'await';
-      store(N);
-      chip.textContent = 'Instruction arrives';
-      chip.classList.add('go');
-      status.textContent = 'Now the instruction arrives. Choose one.';
-      choices.classList.add('ready');
+    // the chunks being read leave the word and fly to the three slots; a chunk that stays keeps its slot
+    function read(sel) {
+      const kept = holding.map((i) => (sel.indexOf(i) >= 0 ? i : null));
+      sel.filter((i) => kept.indexOf(i) < 0).forEach((i) => { kept[kept.indexOf(null)] = i; });
+      if (kept.join() === holding.join()) return;
+      const old = holding;
+      holding = kept;
+      old.concat(kept).forEach((i) => {
+        if (i == null) return;
+        const out = kept.indexOf(i) >= 0;
+        tiles[i].classList.toggle('out', out);
+        base[i].classList.toggle('src', out);
+        place(i);
+      });
+    }
+    function store(n) { tiles.forEach((t, i) => t.classList.toggle('stored', i < n)); }
+
+    function start(k) {
+      clearTimeout(next);
+      mode = k;
+      const v = video[k], r = D.rollouts[k];
+      SEQ.forEach((m) => { video[m].hidden = m !== k; if (m !== k) video[m].pause(); });
+      $$('.pick').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.col === k)));
+      field.className = 'field' + (r ? ' picked ' + k : '');
+      chip.textContent = r ? 'Execution' : 'History';
+      status.textContent = r ? 'Now it retrieves the ' + k + ' block’s demonstration and repeats the route.' : 'A robot watches first. The instruction comes later.';
+      if (r) { store(N); read(r.calls[0]); } else { read([]); store(0); }
+      v.currentTime = 0;
+      sync();
+    }
+    function sync() {
+      const go = !paused && seen;
+      if (go && !video[mode].ended) play(video[mode]); else video[mode].pause();
+      pauseBtn.classList.toggle('is-paused', paused);
+      pauseBtn.setAttribute('aria-label', paused ? 'Play' : 'Pause');
     }
     function tick() {
-      cancelAnimationFrame(raf);
-      if (mode === 'history') {
-        store(Math.ceil(history.currentTime / (history.duration || D.history_seconds) * N));
-      } else if (rollouts[mode]) {
-        var r = D.rollouts[mode], v = rollouts[mode];
-        var call = Math.min(Math.floor(v.currentTime / (v.duration || r.seconds) * r.calls.length), r.calls.length - 1);
-        hits(r.calls[Math.max(call, 0)]);
+      const v = video[mode], d = v.duration;
+      if (d && seen && !paused) {
+        if (mode === 'history') store(v.ended ? N : Math.ceil(v.currentTime / d * N));
+        else { const c = D.rollouts[mode].calls; read(c[Math.min(Math.floor(v.currentTime / d * c.length), c.length - 1)]); }
       }
-      raf = requestAnimationFrame(tick);
+      requestAnimationFrame(tick);
     }
-    function playHistory() {
-      mode = 'history';
-      pressed(null);
-      hits([]);
-      store(0);
-      wall.className = 'wall';
-      choices.classList.remove('ready');
-      chip.textContent = 'History';
-      chip.classList.remove('go');
-      status.textContent = 'The robot is watching three blocks being moved. It has no task yet.';
-      cols.forEach(function (c) { rollouts[c].pause(); });
-      show(history);
-      history.currentTime = 0;
-      play(history);
-      tick();
-    }
-    function choose(col) {
-      var r = D.rollouts[col], v = rollouts[col];
-      mode = col;
-      history.pause();
-      cols.forEach(function (c) { if (c !== col) rollouts[c].pause(); });
-      store(N);
-      wall.className = 'wall picked p-' + col;
-      pressed(col);
-      choices.classList.remove('ready');
-      chip.textContent = 'Execution';
-      chip.classList.add('go');
-      status.textContent = 'Executing. At each step, only three of the ' + N + ' stored chunks are read in detail.';
-      show(v);
-      v.currentTime = 0;
-      play(v);
-      v.onended = function () {
-        var all = 0, inside = 0;
-        r.calls.forEach(function (sel) { sel.forEach(function (ch) { all++; if (ch >= r.span[0] && ch < r.span[1]) inside++; }); });
-        status.textContent = (r.success ? 'Done: the grey block followed the ' + col + ' block’s route. ' : 'This rollout failed. ')
-          + inside + ' of ' + all + ' detailed reads came from the ' + col + ' block’s demonstration.';
-      };
-      tick();
-    }
-
-    history.addEventListener('ended', awaitChoice);
-    choices.addEventListener('click', function (e) {
-      var b = e.target.closest('.choice');
-      if (b) choose(b.dataset.col);
+    SEQ.forEach((k, i) => video[k].addEventListener('ended', () => {
+      if (k === 'history') status.textContent = 'All 123 moments are kept. Now the instruction arrives.';
+      if (auto) next = setTimeout(() => { if (auto && mode === k) start(SEQ[(i + 1) % SEQ.length]); }, 1500);
+    }));
+    $$('.pick').forEach((b) => b.addEventListener('click', () => { auto = false; paused = false; start(b.dataset.col); }));
+    pauseBtn.addEventListener('click', () => {
+      paused = !paused;
+      if (paused) { auto = false; clearTimeout(next); } else { auto = true; if (video[mode].ended) { start(SEQ[(SEQ.indexOf(mode) + 1) % SEQ.length]); return; } }
+      sync();
     });
-    $('#demo-replay').addEventListener('click', playHistory);
-    if (reduced) awaitChoice();          // no autoplay: show the stored history and let the visitor choose
-    else whenVisible($('.demo-grid'), playHistory, 0.35);
+    onWidth(field, layout);
+    layout();
+    if (reduced) { store(N); status.textContent = 'All 123 moments are kept. Choose an instruction.'; }
+    onVisible($('.play'), (v) => { seen = v; sync(); }, 0.15);
+    sync();
+    requestAnimationFrame(tick);
   })();
 
-  /* ================================================================ benchmark explorer */
+  /* ================================================================ benchmark: three models answer together */
   (function explorer() {
-    var X = M.explorer, base = 'static/media/ex/';
-    var tabs = $('#ex-tabs'), video = $('#ex-video'), chip = $('#ex-chip'), verdict = $('#ex-verdict');
-    var grid = $('#ex-grid'), chips = $('#ex-chips'), read = $('#ex-read');
-    var S = { task: 'audit', ins: 0, model: 'sup', mode: 'idle', call: 0 };
-    var raf = 0, cells = [], rows = {}, peek = null;
-    function T() { return X.tasks[S.task]; }
-    function I() { return T().instructions[S.ins]; }
-    function R(m) { return I().runs[m || S.model]; }
-    function pct(x) { return (x / T().chunks * 100) + '%'; }
-    function eventAt(c) {
-      var ev = T().events.filter(function (e) { return c >= e.lo && c < e.hi; })[0];
-      return ev ? ev.name : null;
-    }
-    function needIndex(c) {
-      var g = I().groups;
-      for (var i = 0; i < g.length; i++) if (g[i].indexOf(c) >= 0) return i + 1;
-      return 0;
-    }
+    const X = M.explorer, dir = 'static/media/ex/';
+    const tabs = $('#ex-tabs'), chips = $('#ex-chips'), film = $('#ex-film'), need = $('#ex-need'), peek = $('#ex-peek');
+    let task = 'audit', ins = 0, started = false;
+    const T = () => X.tasks[task], I = () => T().instructions[ins];
 
-    X.order.forEach(function (k) {
-      var t = X.tasks[k], b = el('button', 'ex-tab'), img = el('img'), txt = el('span', 'ex-tab-text');
-      b.type = 'button';
+    X.order.forEach((k) => {
+      const b = button('ex-tab'), img = el('img');
       b.setAttribute('role', 'tab');
       b.dataset.task = k;
-      img.src = base + k + '_start.jpg';
+      img.src = dir + k + '_start.jpg';
       img.alt = '';
-      img.width = 96;
-      img.height = 72;
-      txt.appendChild(el('b', null, t.abbr));
-      txt.appendChild(el('span', null, t.name));
-      b.appendChild(img);
-      b.appendChild(txt);
-      b.addEventListener('click', function () { setTask(k, 0, 'sup', true); });
-      tabs.appendChild(b);
+      b.append(img, el('span', null, X.tasks[k].name));
+      b.addEventListener('click', () => { started = true; task = k; ins = 0; renderTask(); run(); });
+      tabs.append(b);
+    });
+    const cards = {};
+    ORDER.forEach((m) => {
+      const c = el('article', 'run ' + m), stage = button('stage'), v = el('video'), badge = el('span', 'verdict'), lane = el('div', 'lane');
+      const found = el('span', 'found'), foot = el('div', 'run-foot');
+      v.muted = true; v.playsInline = true; v.preload = 'none';
+      stage.setAttribute('aria-label', 'Replay ' + NAME[m]);
+      stage.append(v, badge);
+      foot.append(el('b', null, NAME[m]), found);
+      c.append(foot, lane, stage);
+      stage.addEventListener('click', () => { started = true; runOne(m); });
+      $('#ex-runs').append(c);
+      v.addEventListener('ended', () => c.classList.add('done'));
+      cards[m] = { el: c, v: v, badge: badge, lane: lane, found: found, call: -1 };
     });
 
-    function row(label, cls) {
-      var r = el('div', 'tl-row ' + cls), l = el('span', 'tl-label', label), tr = el('span', 'tl-track'), side = el('span', 'tl-side');
-      r.appendChild(l); r.appendChild(tr); r.appendChild(side);
-      grid.appendChild(r);
-      return { el: r, label: l, track: tr, side: side };
-    }
-    function marks(m, sel) {
-      var tr = rows[m].track, N = T().chunks;
-      $$('.mark', tr).forEach(function (x) { x.remove(); });
-      sel.forEach(function (c) {
-        if (c >= N) return;                                   // written during execution, not part of the history
-        var k = el('span', 'mark' + (needIndex(c) ? ' hit' : ''));
-        k.style.left = pct(c + 0.5);
-        tr.appendChild(k);
+    function ticks(m, call) {
+      const c = cards[m], N = T().chunks, want = [].concat.apply([], I().groups);
+      if (c.call === call) return;
+      c.call = call;
+      // three ticks that slide from one decision to the next
+      const sel = I().runs[m].calls[call].filter((x) => x < N).sort((a, b) => a - b);
+      $$('.tick', c.lane).forEach((t, i) => {
+        t.style.opacity = i < sel.length ? 1 : 0;
+        if (i < sel.length) { t.style.left = (sel[i] + 0.5) / N * 100 + '%'; t.classList.toggle('hit', want.indexOf(sel[i]) >= 0); }
       });
     }
-    function thumbs() {
-      var t = T(), sel = R().calls[S.call] || [];
-      read.textContent = '';
-      $('#ex-read-label').textContent = MODELS[S.model].name + ' reads these chunks in detail'
-        + (R().calls.length > 1 ? ' (decision ' + (S.call + 1) + ' of ' + R().calls.length + ')' : '');
-      sel.forEach(function (c) {
-        var f = el('figure'), th = el('div', 'thumb'), cap = el('figcaption');
-        if (c < t.chunks) {
-          th.style.backgroundImage = 'url(' + base + S.task + '_chunks.jpg)';
-          sprite(th, c, t.sprite.cols, t.sprite.rows);
-          cap.textContent = 'chunk ' + (c + 1) + (eventAt(c) ? ': ' + eventAt(c) : '');
-          if (needIndex(c)) f.classList.add('hit');
-        } else {
-          th.classList.add('blank');
-          cap.textContent = 'a chunk from the rollout itself';
-        }
-        f.appendChild(th); f.appendChild(cap);
-        read.appendChild(f);
-      });
-    }
-    function seen(n) { cells.forEach(function (c, i) { c.classList.toggle('unseen', i >= n); }); }
-
-    function renderGrid() {
-      var t = T(), ins = I(), N = t.chunks, r;
-      grid.textContent = '';
-      rows = {};
-      // events of this history, with the ones this instruction needs numbered
-      r = row('Events', 'tl-events');
-      t.events.forEach(function (e) {
-        var b = el('span', 'ev');
-        b.style.left = pct(e.lo);
-        b.style.width = pct(e.hi - e.lo);
-        b.title = e.name;
-        if (ins.groups.some(function (g) { return g.some(function (c) { return c >= e.lo && c < e.hi; }); })) b.classList.add('need');
-        r.track.appendChild(b);
-      });
-      ins.groups.forEach(function (g, gi) {
-        var n = el('span', 'ev-num', String(gi + 1));
-        n.style.left = pct((g[0] + g[g.length - 1] + 1) / 2);
-        r.track.appendChild(n);
-      });
-      r.side.textContent = N + ' chunks';
-      // the stored history, one cell per chunk
-      r = row('History', 'tl-strip');
-      cells = [];
-      for (var c = 0; c < N; c++) {
-        var cell = el('span', 'cell' + (needIndex(c) ? ' need' : ''));
-        r.track.appendChild(cell);
-        cells.push(cell);
+    function drawFilm() {
+      const N = T().chunks, w = film.clientWidth / N, h = film.clientHeight, want = [].concat.apply([], I().groups);
+      film.textContent = '';
+      film.setAttribute('aria-label', 'History of ' + N + ' chunks: ' + T().events.map((e) => e.name).join(', ') + '. Evidence needed: ' + I().needs.join(', ') + '.');
+      for (let i = 0; i < N; i++) {
+        const s = el('span', want.indexOf(i) >= 0 ? 'need' : '');
+        s.style.backgroundImage = 'url(' + dir + task + '_chunks.jpg)';
+        slice(s, i, T().sprite.cols, T().sprite.rows, w, h);
+        film.append(s);
       }
-      peek = el('span', 'peek');
-      peek.appendChild(el('span', 'peek-img'));
-      peek.appendChild(el('span', 'peek-cap'));
-      peek.hidden = true;
-      r.track.appendChild(peek);
-      (function (track) {
-        function move(e) {
-          var box = track.getBoundingClientRect(), c = Math.min(N - 1, Math.max(0, Math.floor((e.clientX - box.left) / box.width * N)));
-          var im = peek.firstChild;
-          im.style.backgroundImage = 'url(' + base + S.task + '_chunks.jpg)';
-          sprite(im, c, t.sprite.cols, t.sprite.rows);
-          peek.lastChild.textContent = 'chunk ' + (c + 1) + (eventAt(c) ? ': ' + eventAt(c) : '');
-          peek.style.left = Math.min(Math.max((c + 0.5) / N * box.width, 66), box.width - 66) + 'px';
-          peek.hidden = false;
-        }
-        track.addEventListener('pointermove', move);
-        track.addEventListener('pointerdown', move);
-        track.addEventListener('pointerleave', function () { peek.hidden = true; });
-      })(r.track);
-      r.side.textContent = 'hover to look';
-      // one row per model: where it looked, what it found, how the rollout ended
-      ORDER.forEach(function (m) {
-        var run = ins.runs[m], b = el('button', 'tl-row tl-model m-' + m);
-        b.type = 'button';
-        b.setAttribute('role', 'radio');
-        var l = el('span', 'tl-label'), tr = el('span', 'tl-track'), side = el('span', 'tl-side');
-        l.appendChild(el('span', 'swatch ' + m));
-        l.appendChild(document.createTextNode(MODELS[m].name.replace('ReWAM-', '')));
-        ins.groups.forEach(function (g) {
-          var z = el('span', 'zone');
-          z.style.left = pct(g[0]);
-          z.style.width = pct(g[g.length - 1] + 1 - g[0]);
-          tr.appendChild(z);
-        });
-        side.appendChild(el('span', 'found', run.found + ' of ' + run.of + ' found'));
-        side.appendChild(el('span', 'badge ' + (run.success ? 'ok' : 'bad'), run.success ? 'Success' : 'Failed'));
-        b.appendChild(l); b.appendChild(tr); b.appendChild(side);
-        b.setAttribute('aria-label', MODELS[m].name + ': ' + run.found + ' of ' + run.of + ' evidence events found at the first decision, rollout '
-          + (run.success ? 'succeeded' : 'failed'));
-        b.addEventListener('click', function () { setModel(m, true); });
-        grid.appendChild(b);
-        rows[m] = { el: b, track: tr };
-        marks(m, run.calls[0]);
+      need.textContent = '';
+      I().groups.forEach((g) => {
+        const b = el('span');
+        b.style.left = g[0] / N * 100 + '%';
+        b.style.width = (g[g.length - 1] + 1 - g[0]) / N * 100 + '%';
+        need.append(b);
       });
-      // what the numbers on the Events row stand for
-      var needs = $('#ex-needs');
-      needs.textContent = '';
-      needs.appendChild(el('span', 'needs-label', 'This instruction needs'));
-      ins.needs.forEach(function (n, i) {
-        var s = el('span', 'need-item');
-        s.appendChild(el('span', 'ev-num static', String(i + 1)));
-        s.appendChild(document.createTextNode(n));
-        needs.appendChild(s);
-      });
-      if (S.task === 'rbt') needs.appendChild(el('span', 'needs-note', 'The first decision needs only stop 1; later stops are retrieved as the rollout advances.'));
     }
-
     function renderTask() {
-      var t = T();
-      $$('.ex-tab', tabs).forEach(function (b) { b.setAttribute('aria-selected', b.dataset.task === S.task ? 'true' : 'false'); });
-      $('#ex-name').textContent = t.name;
-      $('#ex-demand').textContent = 'Recall of ' + t.demand;
-      $('#ex-blurb').textContent = t.blurb;
+      $$('.ex-tab', tabs).forEach((b) => b.setAttribute('aria-selected', String(b.dataset.task === task)));
       chips.textContent = '';
-      t.instructions.forEach(function (ins, i) {
-        var b = el('button', 'chipbtn');
-        b.type = 'button';
+      T().instructions.forEach((x, i) => {
+        const b = button('chipbtn');
         b.setAttribute('role', 'radio');
-        if (COLOR[ins.id]) {
-          var d = el('span', 'dot');
-          d.style.background = COLOR[ins.id];
-          b.appendChild(d);
-        }
-        b.appendChild(document.createTextNode(ins.chip));
-        b.addEventListener('click', function () { setIns(i, true); });
-        chips.appendChild(b);
+        if (COLOR[x.id]) { const d = el('span', 'dot'); d.style.background = COLOR[x.id]; b.append(d); }
+        b.append(x.chip);
+        b.addEventListener('click', () => { started = true; ins = i; renderIns(); run(); });
+        chips.append(b);
       });
       renderIns();
     }
     function renderIns() {
-      $$('.chipbtn', chips).forEach(function (b, i) { b.setAttribute('aria-checked', i === S.ins ? 'true' : 'false'); });
+      $$('.chipbtn', chips).forEach((b, i) => b.setAttribute('aria-checked', String(i === ins)));
       $('#ex-prompt').textContent = '“' + I().prompt + '”';
-      renderGrid();
-      renderModel();
-      idle();
-    }
-    function renderModel() {
-      ORDER.forEach(function (m) {
-        rows[m].el.setAttribute('aria-checked', m === S.model ? 'true' : 'false');
-        marks(m, I().runs[m].calls[0]);
+      drawFilm();
+      ORDER.forEach((m) => {
+        const c = cards[m], r = I().runs[m], N = T().chunks;
+        c.lane.textContent = '';
+        I().groups.forEach((g) => {
+          const z = el('span', 'zone');
+          z.style.left = g[0] / N * 100 + '%';
+          z.style.width = (g[g.length - 1] + 1 - g[0]) / N * 100 + '%';
+          c.lane.append(z);
+        });
+        for (let i = 0; i < 3; i++) c.lane.append(el('span', 'tick'));
+        c.call = -1;
+        ticks(m, 0);
+        c.el.classList.remove('done');
+        c.badge.textContent = r.success ? 'Success' : 'Failed';
+        c.badge.className = 'verdict ' + (r.success ? 'ok' : 'bad');
+        c.found.textContent = r.found + ' of ' + r.of + ' evidence found';
+        c.v.pause();
+        c.v.poster = dir + task + '_start.jpg';
+        c.v.src = dir + task + '_' + m + '_' + I().id + '.mp4';
       });
-      S.call = 0;
-      thumbs();
-      $('#ex-play').textContent = 'Play the ' + MODELS[S.model].name.replace('ReWAM-', '') + ' rollout';
     }
+    function runOne(m) { const c = cards[m]; c.el.classList.remove('done'); c.v.currentTime = 0; play(c.v); }
+    function run() { ORDER.forEach(runOne); }
+    (function tick() {
+      ORDER.forEach((m) => {
+        const v = cards[m].v, n = I().runs[m].calls.length;
+        if (v.duration) ticks(m, Math.min(Math.floor(v.currentTime / v.duration * n), n - 1));
+      });
+      requestAnimationFrame(tick);
+    })();
 
-    function idle() {
-      cancelAnimationFrame(raf);
-      video.pause();
-      video.removeAttribute('src');
-      video.poster = base + S.task + '_start.jpg';
-      video.load();
-      S.mode = 'idle';
-      chip.textContent = 'Start state';
-      chip.className = 'chip';
-      verdict.hidden = true;
-      seen(T().chunks);
+    // move over the strip to look back through the history
+    const wrap = $('.film-wrap');
+    function look(e) {
+      const box = film.getBoundingClientRect(), t = T(), N = t.chunks;
+      const c = clamp(Math.floor((e.clientX - box.left) / box.width * N), 0, N - 1);
+      const ev = t.events.filter((x) => c >= x.lo && c < x.hi)[0], im = peek.firstChild;
+      im.style.backgroundImage = 'url(' + dir + task + '_chunks.jpg)';
+      sprite(im, c, t.sprite.cols, t.sprite.rows);
+      peek.lastChild.textContent = ev ? ev.name : 'chunk ' + (c + 1) + ' of ' + N;
+      peek.style.left = clamp((c + 0.5) / N * box.width, 84, box.width - 84) + 'px';
+      peek.hidden = false;
     }
-    function loop() {
-      cancelAnimationFrame(raf);
-      (function tick() {
-        var d = video.duration, N = T().chunks;
-        if (S.mode === 'history') seen(d ? Math.ceil(video.currentTime / d * N) : 0);
-        else if (S.mode === 'run') {
-          var calls = R().calls, ci = d ? Math.min(Math.floor(video.currentTime / d * calls.length), calls.length - 1) : 0;
-          if (ci !== S.call) { S.call = ci; marks(S.model, calls[ci]); thumbs(); }
-        }
-        raf = requestAnimationFrame(tick);
-      })();
-    }
-    function playRun() {
-      S.mode = 'run';
-      S.call = 0;
-      marks(S.model, R().calls[0]);
-      thumbs();
-      seen(T().chunks);
-      verdict.hidden = true;
-      chip.textContent = 'Execution, ' + MODELS[S.model].name;
-      chip.className = 'chip go';
-      video.src = base + S.task + '_' + S.model + '_' + I().id + '.mp4';
-      play(video);
-      loop();
-    }
-    function playHistory() {
-      S.mode = 'history';
-      verdict.hidden = true;
-      chip.textContent = 'History';
-      chip.className = 'chip';
-      video.src = base + S.task + '_history.mp4';
-      play(video);
-      loop();
-    }
-    video.addEventListener('ended', function () {
-      cancelAnimationFrame(raf);
-      if (S.mode === 'run') {
-        var ok = R().success;
-        verdict.textContent = ok ? 'Success' : 'Failed';
-        verdict.className = 'verdict ' + (ok ? 'ok' : 'bad');
-        verdict.hidden = false;
-      } else if (S.mode === 'history') {
-        seen(T().chunks);
-        chip.textContent = 'Instruction arrives';
-        chip.className = 'chip go';
-      }
-    });
-
-    function setTask(k, ins, model, go) { S.task = k; S.ins = ins || 0; S.model = model || 'sup'; renderTask(); if (go) playRun(); }
-    function setIns(i, go) { S.ins = i; renderIns(); if (go) playRun(); }
-    function setModel(m, go) { S.model = m; renderModel(); if (go) playRun(); }
-    $('#ex-play').addEventListener('click', playRun);
-    $('#ex-history').addEventListener('click', playHistory);
+    film.addEventListener('pointermove', look);
+    film.addEventListener('pointerdown', look);
+    film.addEventListener('pointerleave', () => { peek.hidden = true; });
+    $('#ex-replay').addEventListener('click', run);
 
     renderTask();
-    if (!reduced) whenVisible($('.ex-body'), function () { if (S.mode === 'idle') playRun(); }, 0.5);
-    // other sections can open a specific case
-    window.mosaicExplore = function (task, ins, model) {
-      setTask(task, ins, model, false);
-      $('#benchmark').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' });
-      setTimeout(playRun, reduced ? 0 : 700);
-    };
+    onWidth(wrap, drawFilm);
+    if (!reduced) once($('#ex-runs'), () => { if (!started) run(); }, 0.5);
   })();
 
-  /* ================================================================ ReWAM: write, score, read */
+  /* ================================================================ ReWAM: scrolling drives write, score, read */
   (function rewam() {
-    var W = M.rewam, N = W.chunks, step = 0, model = 'sup', touched = false;
-    var root = $('#rw-svg'), cap = $('#rw-caption'), pill = $('#rw-instruction');
-    var last = W.groups[W.groups.length - 1];
-    var lo = W.groups[0][0], hi = last[last.length - 1] + 1;
-    var TINT = { native: '#ff8a80', sup: '#7cc0ff', agent: '#ffb74d' };
-    var x0 = 104, x1 = 752, cw = (x1 - x0) / N;
-    function X(c) { return x0 + c * cw; }
-    function picks() { return W[model].sel.filter(function (c) { return c < N; }); }
-    function add(tag, attrs, text) { var e = svg(tag, attrs, text); root.appendChild(e); return e; }
+    const W = M.rewam, N = W.chunks, S = M.demo.sprite, sec = $('#rewam'), root = $('#rw');
+    const bars = $('.rw-bars'), regs = $('.rw-regs'), film = $('.rw-film'), wires = $('.rw-wires'), reader = $('.rw-reader'), zone = $('.rw-zone');
+    const lo = W.groups[0][0], hi = W.groups[W.groups.length - 1].slice(-1)[0] + 1;
+    const WHO = {
+      native: 'Learns what to select from the prediction objective alone.',
+      sup: 'Adds supervision from MOSAIC’s evidence annotations.',
+      agent: 'Lets an external reasoning agent choose the moments.'
+    };
+    let step = -1, model = 'sup', stored = -1;
+    const B = [], R = [], F = [];
+    for (let i = 0; i < N; i++) {
+      B.push(el('span')); R.push(el('span')); F.push(el('span'));
+      B[i].style.transitionDelay = i * 3 + 'ms';
+    }
+    bars.append.apply(bars, B); regs.append.apply(regs, R); film.append.apply(film, F);
+    zone.style.left = lo / N * 100 + '%';
+    zone.style.width = (hi - lo) / N * 100 + '%';
 
-    function render() {
-      var sel = picks(), readSet = sel.concat([N - 1]), tint = TINT[model], inside = sel.filter(function (c) { return c >= lo && c < hi; }).length;
-      root.textContent = '';
-      $$('.rw-step').forEach(function (b) { b.setAttribute('aria-selected', Number(b.dataset.step) === step ? 'true' : 'false'); });
-      pill.textContent = step === 0 ? 'No instruction yet' : '“Move the grey block along the path the green block took.”';
-      pill.classList.toggle('none', step === 0);
-
-      // where the evidence for this instruction lies
-      if (step > 0) {
-        add('rect', { x: X(lo), y: 30, width: (hi - lo) * cw, height: 206, rx: 4, 'class': 'rw-zone' });
-        add('text', { x: X((lo + hi) / 2), y: 22, 'text-anchor': 'middle', 'class': 'rw-zone-label' }, 'the green block’s demonstration');
+    const picks = () => W[model].sel.filter((c) => c < N).slice().sort((a, b) => a - b);
+    function state() {
+      const sel = picks(), all = sel.concat([N - 1]), inside = sel.filter((c) => c >= lo && c < hi).length, score = W[model].score;
+      root.className = 'rw s' + step + ' m-' + model;
+      $$('.step').forEach((b, i) => b.setAttribute('aria-selected', String(i === step)));
+      const h = new Array(N).fill(0);
+      if (step > 0 && score) {
+        const mn = Math.min.apply(null, score), mx = Math.max.apply(null, score);
+        W[model].cand.forEach((c, i) => { if (c < N) h[c] = 0.06 + (score[i] - mn) / (mx - mn) * 0.94; });
+      } else if (step > 0) sel.forEach((c) => { h[c] = 1; });
+      for (let i = 0; i < N; i++) {
+        const on = step > 0 && sel.indexOf(i) >= 0;
+        B[i].style.transform = 'scaleY(' + h[i] + ')';
+        B[i].classList.toggle('on', on);
+        F[i].classList.toggle('on', on || (step === 2 && i === N - 1));
+        F[i].classList.toggle('latest', i === N - 1);
       }
-      // row labels
-      add('text', { x: x0 - 12, y: 96, 'text-anchor': 'end', 'class': 'rw-label' + (step > 0 ? '' : ' off') }, 'score');
-      add('text', { x: x0 - 12, y: 151, 'text-anchor': 'end', 'class': 'rw-label' }, 'registers');
-      add('text', { x: x0 - 12, y: 196, 'text-anchor': 'end', 'class': 'rw-label' }, 'detailed');
-      add('text', { x: x0, y: 252, 'class': 'rw-axis' }, 'oldest chunk');
-      add('text', { x: step === 2 ? x1 - 14 : x1, y: 252, 'text-anchor': 'end', 'class': 'rw-axis' }, 'latest chunk');
-
-      // scores: one bar per stored chunk (real values, rescaled to the lane)
-      var S = W[model];
-      if (step > 0 && S.score) {
-        var mn = Math.min.apply(null, S.score), mx = Math.max.apply(null, S.score);
-        S.cand.forEach(function (c, i) {
-          if (c >= N) return;
-          var h = 5 + (S.score[i] - mn) / (mx - mn) * 88, on = sel.indexOf(c) >= 0;
-          var b = add('rect', { x: X(c) + 0.7, y: 132 - h, width: cw - 1.4, height: h, 'class': 'rw-bar' + (on ? ' on' : '') });
-          if (on) b.style.fill = tint;
-          b.style.animationDelay = (c * 4) + 'ms';
-        });
-      } else if (step > 0) {
-        add('text', { x: (x0 + x1) / 2, y: 92, 'text-anchor': 'middle', 'class': 'rw-note' }, 'no scores: an external agent watches the history and names the chunks');
-      }
-      if (step === 0) add('text', { x: (x0 + x1) / 2, y: 92, 'text-anchor': 'middle', 'class': 'rw-note' }, 'nothing is ranked yet: the robot does not know what it will be asked');
-      if (step > 0) sel.forEach(function (c) {
-        add('path', { d: 'M' + (X(c) + cw / 2 - 5) + ' ' + (S.score ? 30 : 118) + ' h10 l-5 8 z', fill: tint, 'class': 'rw-pick' });
+      $('#rw-caption').textContent = step === 0 ? 'While the task is unknown, store every moment in full, with a small register that summarises it.'
+        : step === 1 ? '“Move the grey block along the path the green block took.” ' + (score ? 'Rank every moment through its register.' : 'The agent names the moments to read.')
+          + ' ' + inside + ' of the top 3 ' + (inside === 1 ? 'is' : 'are') + ' real evidence.'
+          : 'Predict from all registers, but only ' + all.length + ' of ' + N + ' moments in detail.';
+      $('#rw-who').textContent = WHO[model];
+      const ww = wires.clientWidth, wh = wires.clientHeight;      // drawn in real pixels so the dash covers each line exactly
+      wires.setAttribute('viewBox', '0 0 ' + ww + ' ' + wh);
+      wires.textContent = '';
+      reader.textContent = '';
+      all.forEach((c, i) => {
+        const x = (c + 0.5) / N * ww, t = (i + 0.5) / all.length * ww;
+        const p = svg('path', { d: 'M' + x + ' 0 C ' + x + ' ' + wh * 0.6 + ', ' + t + ' ' + wh * 0.4 + ', ' + t + ' ' + wh, pathLength: 1, 'class': i === all.length - 1 ? 'latest' : '' });
+        p.style.animationDelay = i * 90 + 'ms';
+        wires.append(p);
+        const f = el('figure'), im = el('span'), box = el('div');
+        sprite(im, c, S.cols, S.rows);
+        im.style.animationDelay = 250 + i * 90 + 'ms';
+        if (i === all.length - 1) f.className = 'latest';
+        box.append(im);
+        f.append(box, el('figcaption', null, i === all.length - 1 ? 'latest' : 'chunk ' + (c + 1)));
+        reader.append(f);
       });
-
-      // memory: a register and the detailed features of every chunk
-      for (var c = 0; c < N; c++) {
-        var isRead = readSet.indexOf(c) >= 0;
-        var reg = add('rect', { x: X(c) + 0.7, y: 142, width: cw - 1.4, height: 9, rx: 1, 'class': 'rw-reg' });
-        var fine = add('rect', { x: X(c) + 0.7, y: 160, width: cw - 1.4, height: 62, rx: 1.5,
-          'class': 'rw-fine' + (step === 2 ? (isRead ? ' read' : ' skip') : step === 1 && sel.indexOf(c) >= 0 ? ' pick' : '') });
-        if (step === 2 && sel.indexOf(c) >= 0) fine.style.fill = tint;
-        if (step === 0) { reg.style.animationDelay = fine.style.animationDelay = (c * 7) + 'ms'; reg.classList.add('in'); fine.classList.add('in'); }
-      }
-
-      // read: what the prediction attends to
-      if (step === 2) {
-        var bx = 300, bw = 300, by = 304;
-        add('path', { d: 'M32 146.5 H 22 V ' + (by + 26) + ' H ' + bx, 'class': 'rw-wire all' });
-        add('text', { x: 32, y: by + 18, 'class': 'rw-axis' }, 'all ' + N + ' registers');
-        readSet.forEach(function (c, i) {
-          var cx = X(c) + cw / 2, tx = bx + bw * (i + 1) / (readSet.length + 1), mine = sel.indexOf(c) >= 0;
-          var p = add('path', { d: 'M' + cx + ' 222 C ' + cx + ' 268, ' + tx + ' 262, ' + tx + ' ' + by, 'class': 'rw-wire' });
-          p.style.stroke = mine ? tint : '#ffffff';
-          p.style.animationDelay = (i * 90) + 'ms';
-        });
-        add('rect', { x: bx, y: by, width: bw, height: 52, rx: 10, 'class': 'rw-box' });
-        add('text', { x: bx + bw / 2, y: by + 23, 'text-anchor': 'middle', 'class': 'rw-box-title' }, 'Predict next frames and actions');
-        add('text', { x: bx + bw / 2, y: by + 41, 'text-anchor': 'middle', 'class': 'rw-box-sub' },
-          readSet.length + ' of ' + N + ' chunks read in detail');
-        add('text', { x: bx + bw + 14, y: by + 30, 'class': 'rw-axis' }, 'LingBot-VA: all ' + N);
-      }
-
-      if (step < 2) {
-        add('rect', { x: 300, y: 304, width: 300, height: 52, rx: 10, 'class': 'rw-box ghost' });
-        add('text', { x: 450, y: 334, 'text-anchor': 'middle', 'class': 'rw-box-title ghost' }, 'Predict next frames and actions');
-      }
-
-      var who = MODELS[model].name;
-      cap.textContent = step === 0
-        ? 'While the robot watches, all ' + N + ' chunks are stored: a small register that summarises each one, and its detailed features. Nothing is discarded, because the task is still unknown.'
-        : step === 1
-          ? (model === 'agent'
-            ? who + ' hands the choice to an external reasoning agent, which watches the history and names the chunks to read. '
-            : who + ' scores every stored chunk through its register and keeps the top three. ')
-            + 'Here ' + inside + ' of its 3 picks ' + (inside === 1 ? 'falls' : 'fall') + ' inside the green block’s demonstration.'
-          : 'The prediction reads all ' + N + ' registers, the latest chunk, and the detailed features of the three picks only: '
-            + readSet.length + ' of ' + N + ' chunks in detail, however long the history is.';
     }
+    function slices() {
+      const w = film.clientWidth / N, h = film.clientHeight;
+      F.forEach((f, i) => slice(f, i, S.cols, S.rows, w, h));
+    }
+    function progress() {
+      const r = sec.getBoundingClientRect(), p = clamp(-r.top / (r.height - window.innerHeight), 0, 0.9999) * 3;
+      const s = Math.floor(p), f = p - s;
+      $$('.step i').forEach((b, i) => { b.style.transform = 'scaleX(' + (i < s ? 1 : i > s ? 0 : f) + ')'; });
+      const n = reduced || s > 0 ? N : Math.round(clamp(0.12 + f * 1.15, 0, 1) * N);
+      if (n !== stored) { stored = n; for (let i = 0; i < N; i++) { R[i].classList.toggle('in', i < n); F[i].classList.toggle('in', i < n); } }
+      if (s !== step) { step = s; state(); }
+    }
+    $$('.step').forEach((b) => b.addEventListener('click', () => {
+      const top = sec.getBoundingClientRect().top + window.scrollY, span = sec.offsetHeight - window.innerHeight;
+      window.scrollTo({ top: top + span * (Number(b.dataset.step) + 0.55) / 3, behavior: reduced ? 'auto' : 'smooth' });
+    }));
+    segmented($('#rw-model'), 'model', model, (m) => { model = m; state(); });
+    window.addEventListener('scroll', progress, { passive: true });
+    window.addEventListener('resize', progress);
+    onWidth(film, () => { slices(); if (step >= 0) state(); });
+    slices();
+    progress();
+  })();
 
-    $$('.rw-step').forEach(function (b) {
-      b.addEventListener('click', function () { touched = true; step = Number(b.dataset.step); render(); });
+  /* ================================================================ results: one chart for every task */
+  (function race() {
+    const METHODS = [['FastWAM', ''], ['Mem0', ''], ['LingBot-VA', ''], ['ReWAM-Native', 'native'], ['ReWAM-Sup', 'sup'], ['ReWAM-Agent', 'agent'], ['Oracle', 'oracle']];
+    const DATA = {
+      mosaic: {
+        n: 7,
+        title: 'Choosing the right evidence separates the methods',
+        rows: [
+          ['Average', 19.9, 17.6, 44.1, 43.3, 64.9, 90.3, 97.4],
+          ['Store and Retrieve Blocks', 37, 26, 98, 98, 100, 98, 100], ['Store and Retrieve Blocks (6)', 19, 22, 98, 87, 82, 100, 100],
+          ['Replay Block Trajectory', 0, 0, 0, 0, 74, 83, 94], ['Return to K-th Light', 12, 11, 45, 37, 81, 96, 99],
+          ['Audit Tote History', 25, 25, 28, 29, 65, 85, 91], ['Calibrate Relay Routes', 14, 16, 12, 10, 14, 97, 100],
+          ['Scan and Retrieve Parcels', 32, 23, 28, 42, 38, 73, 98]
+        ]
+      },
+      rmbench: {
+        n: 4,
+        title: 'When the goal is known from the start, ReWAM stays on par with LingBot-VA',
+        rows: [
+          ['Average', 8.0, 42.0, 75.8, 76.7], ['Put Back Block', 0, 90, 100, 100], ['Rearrange Blocks', 10, 89, 100, 100], ['Swap T', 18, 14, 88, 93],
+          ['Swap Blocks', 5, 67, 93, 98], ['Battery Try', 16, 28, 39, 44], ['Observe & Pick Up', 12, 4, 19, 14],
+          ['Cover Blocks', 0, 68, 86, 93], ['Press Button', 0, 0, 57, 48], ['Blocks Ranking Try', 11, 18, 100, 100]
+        ]
+      }
+    };
+    const RECALL = [['Store and Retrieve Blocks', .17, .03, .80, .52], ['Store and Retrieve Blocks (6)', .09, .03, .53, .41], ['Replay Block Trajectory', .04, .00, 1.00, 1.00],
+      ['Return to K-th Light', .31, .28, .99, .99], ['Audit Tote History', .07, .00, .77, .91], ['Calibrate Relay Routes', .11, .06, .38, .99], ['Scan and Retrieve Parcels', .16, .13, .38, .49]];
+    const root = $('#race'), pills = $('#race-tasks');
+    let bench = 'mosaic', row = 0, live = reduced;
+    const R = METHODS.map((m) => {
+      const d = el('div', 'bar-row ' + m[1]), bar = el('span', 'bar'), fill = el('i'), num = el('span', 'num', '0%');
+      bar.append(fill);
+      d.append(el('span', 'who', m[0]), bar, num);
+      root.append(d);
+      return { el: d, fill: fill, num: num, v: 0, raf: 0 };
     });
-    segmented($('#rw-model'), 'model', model, function (m) { touched = true; model = m; if (step === 0) step = 1; render(); });
-    render();
-    // one guided pass through the three steps the first time the diagram is seen
-    if (!reduced) whenVisible($('.rw-canvas'), function () {
-      [1, 2].forEach(function (s, i) {
-        setTimeout(function () { if (!touched) { step = s; render(); } }, 2200 * (i + 1));
+    function count(r, to, text) {
+      cancelAnimationFrame(r.raf);
+      const from = r.v, t0 = performance.now();
+      if (reduced) { r.v = to; r.num.textContent = text; return; }
+      (function f(t) {
+        const p = clamp((t - t0) / 700, 0, 1), e = 1 - Math.pow(1 - p, 3);
+        r.v = from + (to - from) * e;
+        r.num.textContent = p < 1 ? Math.round(r.v) + '%' : text;
+        if (p < 1) r.raf = requestAnimationFrame(f);
+      })(t0);
+    }
+    function draw() {
+      const D = DATA[bench], vals = D.rows[row].slice(1);
+      $('#race-title').textContent = D.title;
+      $$('button', pills).forEach((b, i) => b.setAttribute('aria-checked', String(i === row)));
+      R.forEach((r, i) => {
+        const on = i < D.n, v = on ? vals[i] : 0;
+        r.el.classList.toggle('gone', !on);
+        r.el.setAttribute('aria-hidden', String(!on));
+        if (!live) return;
+        r.fill.style.transform = 'scaleX(' + v / 100 + ')';
+        count(r, v, (row === 0 ? v.toFixed(1) : v) + '%');
       });
-    }, 0.6);
-  })();
-
-  /* ================================================================ results: tables with bars */
-  var METHODS = ['FastWAM', 'Mem0', 'LingBot-VA', 'Native', 'Sup', 'Agent', 'Oracle'];
-  var TASKS = [
-    ['srb', 'SRB', 'Store and Retrieve Blocks'], ['srb6', 'SRB6', 'Store and Retrieve Blocks (6)'],
-    ['rbt', 'RBT', 'Replay Block Trajectory'], ['kth6', 'KTH', 'Return to K-th Light'],
-    ['audit', 'ATH', 'Audit Tote History'], ['crr', 'CRR', 'Calibrate Relay Routes'], ['parcels', 'SRP', 'Scan and Retrieve Parcels']
-  ];
-  var SUCCESS = [
-    [37, 26, 98, 98, 100, 98, 100], [19, 22, 98, 87, 82, 100, 100], [0, 0, 0, 0, 74, 83, 94], [12, 11, 45, 37, 81, 96, 99],
-    [25, 25, 28, 29, 65, 85, 91], [14, 16, 12, 10, 14, 97, 100], [32, 23, 28, 42, 38, 73, 98]
-  ];
-  var SUCCESS_AVG = [19.9, 17.6, 44.1, 43.3, 64.9, 90.3, 97.4];
-  // per task: [hit, recall, full coverage] at K = 3 for Random, Native, Sup, Agent
-  var RETR = [
-    [[.17, .17, .17], [.03, .03, .03], [.80, .80, .80], [.52, .52, .52]],
-    [[.09, .09, .09], [.03, .03, .03], [.53, .53, .53], [.41, .41, .41]],
-    [[.04, .04, .04], [.00, .00, .00], [1.00, 1.00, 1.00], [1.00, 1.00, 1.00]],
-    [[.53, .31, .14], [.53, .28, .08], [1.00, .99, .98], [1.00, .99, .98]],
-    [[.13, .07, .01], [.00, .00, .00], [.86, .77, .68], [.94, .91, .87]],
-    [[.21, .11, .01], [.11, .06, .00], [.64, .38, .12], [1.00, .99, .98]],
-    [[.42, .16, .00], [.40, .13, .00], [.87, .38, .00], [1.00, .49, .00]]
-  ];
-  var RMB = [
-    ['Put Back Block', 0, 90, 100, 100], ['Rearrange Blocks', 10, 89, 100, 100], ['Swap T', 18, 14, 88, 93],
-    ['Swap Blocks', 5, 67, 93, 98], ['Battery Try', 16, 28, 39, 44], ['Observe & Pick Up', 12, 4, 19, 14],
-    ['Cover Blocks', 0, 68, 86, 93], ['Press Button', 0, 0, 57, 48], ['Blocks Ranking Try', 11, 18, 100, 100]
-  ];
-  var RMB_AVG = [8.0, 42.0, 75.8, 76.7];
-
-  function cell(v, max, text, cls) {
-    var td = el('td', cls || ''), bar = el('span', 'bar'), num = el('span', 'num', text);
-    bar.style.setProperty('--v', Math.max(0, Math.min(1, v / max)));
-    td.appendChild(bar); td.appendChild(num);
-    return td;
-  }
-  function th(text, cls, scope) {
-    var h = el('th', cls || '', text);
-    h.setAttribute('scope', scope || 'col');
-    return h;
-  }
-  function bestOf(vals, skip) {
-    var m = -1;
-    vals.forEach(function (v, i) { if (i !== skip && v > m) m = v; });
-    return m;
-  }
-
-  (function matrix() {
-    var table = $('#mx'), capEl = $('#mx-cap'), metricCtl = $('#mx-metric'), view = 'success', metric = 1;
-    function taskHead(tr, t) {
-      var h = th('', 'l', 'row'), b = el('button', 'rowbtn');
-      b.type = 'button';
-      b.title = 'Open ' + t[2] + ' in the explorer';
-      b.appendChild(el('abbr', null, t[1]));
-      b.appendChild(el('span', 'full', t[2]));
-      b.addEventListener('click', function () { window.mosaicExplore(t[0], 0, 'sup'); });
-      h.appendChild(b);
-      tr.appendChild(h);
     }
-    function render() {
-      var head = el('thead'), body = el('tbody'), tr = el('tr');
-      table.textContent = '';
-      metricCtl.hidden = view !== 'retrieval';
-      tr.appendChild(th('Task', 'l'));
-      if (view === 'success') {
-        METHODS.forEach(function (m, i) { tr.appendChild(th(i >= 3 && i <= 5 ? 'ReWAM-' + m : m, i >= 3 && i <= 5 ? 'ours' : i === 6 ? 'ref' : '')); });
-        head.appendChild(tr);
-        TASKS.forEach(function (t, r) {
-          var row = el('tr'), best = bestOf(SUCCESS[r], 6);
-          taskHead(row, t);
-          SUCCESS[r].forEach(function (v, i) {
-            row.appendChild(cell(v, 100, String(v), (i >= 3 && i <= 5 ? 'ours' : i === 6 ? 'ref' : '') + (i !== 6 && v === best ? ' best' : '')));
-          });
-          body.appendChild(row);
-        });
-        var foot = el('tfoot'), fr = el('tr'), bestA = bestOf(SUCCESS_AVG, 6);
-        fr.appendChild(th('Average', 'l', 'row'));
-        SUCCESS_AVG.forEach(function (v, i) {
-          fr.appendChild(cell(v, 100, v.toFixed(1), (i >= 3 && i <= 5 ? 'ours' : i === 6 ? 'ref' : '') + (i !== 6 && v === bestA ? ' best' : '')));
-        });
-        foot.appendChild(fr);
-        table.appendChild(head); table.appendChild(body); table.appendChild(foot);
-        capEl.textContent = 'Manipulation success on MOSAIC (%), 100 episodes per task. Oracle is trained and evaluated with ground-truth evidence and is a reference, not a method. Click a task to open it in the explorer.';
-      } else {
-        ['Random', 'ReWAM-Native', 'ReWAM-Sup', 'ReWAM-Agent'].forEach(function (m, i) { tr.appendChild(th(m, i ? 'ours' : 'ref')); });
-        head.appendChild(tr);
-        TASKS.forEach(function (t, r) {
-          var row = el('tr'), vals = RETR[r].map(function (x) { return x[metric]; }), best = bestOf(vals, 0);
-          taskHead(row, t);
-          vals.forEach(function (v, i) { row.appendChild(cell(v, 1, v.toFixed(2), (i ? 'ours' : 'ref') + (i && v === best && v > 0 ? ' best' : ''))); });
-          body.appendChild(row);
-        });
-        table.appendChild(head); table.appendChild(body);
-        capEl.textContent = ['Hit: at least one required event is among the three retrieved chunks.',
-          'Recall: the share of required events found by the three retrieved chunks.',
-          'Full coverage: every required event is found by the three retrieved chunks.'][metric]
-          + ' Measured at the first decision; Random picks three chunks uniformly.';
-      }
-      $('#mx-title').textContent = view === 'success' ? 'Success on MOSAIC follows how well the evidence is selected'
-        : 'Supervision and an external agent find the evidence that the native selector misses';
+    function tasks() {
+      pills.textContent = '';
+      DATA[bench].rows.forEach((r, i) => {
+        const b = button('chipbtn', r[0]);
+        b.setAttribute('role', 'radio');
+        b.addEventListener('click', () => { row = i; live = true; draw(); });
+        pills.append(b);
+      });
     }
-    segmented($('#mx-view'), 'view', view, function (v) { view = v; render(); });
-    segmented(metricCtl, 'metric', metric, function (v) { metric = Number(v); render(); });
-    render();
+    segmented($('#race-bench'), 'bench', bench, (b) => { bench = b; row = 0; live = true; tasks(); draw(); });
+    tasks();
+    draw();
+    once(root, () => { live = true; draw(); }, 0.4);
+
+    function table(caption, heads, rows, digits) {
+      const w = el('div', 'tablewrap'), t = el('table', 'data'), h = el('tr'), th = el('thead'), tb = el('tbody');
+      t.append(el('caption', null, caption));
+      ['Task'].concat(heads).forEach((x) => { const c = el('th', null, x); c.scope = 'col'; h.append(c); });
+      th.append(h);
+      rows.forEach((r) => {
+        const tr = el('tr', r[0] === 'Average' ? 'avg' : ''), c = el('th', null, r[0]);
+        c.scope = 'row';
+        tr.append(c);
+        r.slice(1).forEach((v) => tr.append(el('td', null, digits(v, r[0]))));
+        tb.append(tr);
+      });
+      t.append(th, tb);
+      w.append(t);
+      $('#tables').append(w);
+    }
+    const avgLast = (d) => d.rows.slice(1).concat([d.rows[0]]), pc = (v, n) => (n === 'Average' ? v.toFixed(1) : String(v)), names = METHODS.map((m) => m[0]);
+    table('Success on MOSAIC (%), 100 episodes per task. Oracle uses ground-truth evidence and is a reference, not a method.', names, avgLast(DATA.mosaic), pc);
+    table('Evidence recall at the first decision: share of required events found by the three retrieved chunks.', ['Random', 'ReWAM-Native', 'ReWAM-Sup', 'ReWAM-Agent'], RECALL, (v) => v.toFixed(2));
+    table('Success on RMBench (%), where the goal is known from the start.', names.slice(0, 4), avgLast(DATA.rmbench), pc);
   })();
 
-  (function rmbench() {
-    var table = $('#rmb'), head = el('thead'), body = el('tbody'), foot = el('tfoot'), tr = el('tr'), fr = el('tr');
-    tr.appendChild(th('Task', 'l'));
-    ['FastWAM', 'Mem0', 'LingBot-VA', 'ReWAM-Native'].forEach(function (m, i) { tr.appendChild(th(m, i === 3 ? 'ours' : '')); });
-    head.appendChild(tr);
-    RMB.forEach(function (r) {
-      var row = el('tr'), vals = r.slice(1), best = bestOf(vals, -1);
-      row.appendChild(th(r[0], 'l', 'row'));
-      vals.forEach(function (v, i) { row.appendChild(cell(v, 100, String(v), (i === 3 ? 'ours' : '') + (v === best ? ' best' : ''))); });
-      body.appendChild(row);
-    });
-    fr.appendChild(th('Average', 'l', 'row'));
-    RMB_AVG.forEach(function (v, i) { fr.appendChild(cell(v, 100, v.toFixed(1), (i === 3 ? 'ours best' : ''))); });
-    foot.appendChild(fr);
-    table.appendChild(head); table.appendChild(body); table.appendChild(foot);
-  })();
-
-  /* ================================================================ line charts */
+  /* ================================================================ line charts that draw themselves */
   function lineChart(root, cfg) {
-    var hidden = {};
+    let live = reduced;
     function draw() {
       root.textContent = '';
-      var narrow = root.clientWidth < 440;
-      var W = narrow ? 360 : 540, H = narrow ? 290 : 330, m = { l: narrow ? 38 : 44, r: narrow ? 64 : 146, t: 14, b: 44 };
-      var pw = W - m.l - m.r, ph = H - m.t - m.b;
-      var fx = function (v) { return m.l + pw * (v - cfg.x[0]) / (cfg.x[1] - cfg.x[0]); };
-      var fy = function (v) { return m.t + ph * (1 - (v - cfg.y[0]) / (cfg.y[1] - cfg.y[0])); };
-      var series = cfg.series.filter(function (s) { return !hidden[s.key]; });
-      var legend = el('ul', 'legend');
-      cfg.series.forEach(function (s) {
-        var li = el('li'), b = el('button', 'legend-btn');
-        b.type = 'button';
-        b.setAttribute('aria-pressed', hidden[s.key] ? 'false' : 'true');
-        b.appendChild(el('span', 'swatch ' + s.key));
-        b.appendChild(document.createTextNode(s.name));
-        b.addEventListener('click', function () {
-          if (!hidden[s.key] && series.length === 1) return;          // keep at least one line
-          hidden[s.key] = !hidden[s.key];
-          draw();
-        });
-        li.appendChild(b);
-        legend.appendChild(li);
-      });
-      root.appendChild(legend);
-      var g = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': cfg.label });
-      cfg.yt.forEach(function (v) {
-        g.appendChild(svg('line', { 'class': 'grid', x1: m.l, x2: m.l + pw, y1: fy(v), y2: fy(v) }));
-        g.appendChild(svg('text', { 'class': 'axis', x: m.l - 10, y: fy(v) + 4.5, 'text-anchor': 'end' }, String(v)));
-      });
-      cfg.xs.forEach(function (v) {
-        g.appendChild(svg('text', { 'class': 'axis', x: fx(v), y: m.t + ph + 20, 'text-anchor': 'middle' }, String(v)));
-      });
-      g.appendChild(svg('text', { 'class': 'axis', x: m.l + pw / 2, y: H - 4, 'text-anchor': 'middle' }, cfg.xlabel));
-      var cross = svg('line', { 'class': 'cross', y1: m.t, y2: m.t + ph, visibility: 'hidden' });
-      g.appendChild(cross);
-      var ends = [];
-      series.forEach(function (s) {
-        var d = s.v.map(function (y, i) { return (i ? 'L' : 'M') + fx(cfg.xs[i]).toFixed(1) + ' ' + fy(y).toFixed(1); }).join(' ');
-        var p = svg('path', { d: d, fill: 'none', stroke: s.color, 'stroke-width': 2.2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
-        if (s.dash) p.setAttribute('stroke-dasharray', '5 4');
-        g.appendChild(p);
-        if (!s.dash) s.v.forEach(function (y, i) {
-          g.appendChild(svg('circle', { cx: fx(cfg.xs[i]), cy: fy(y), r: 4.2, fill: s.color, stroke: '#fff', 'stroke-width': 2 }));
-        });
-        ends.push({ s: s, y: fy(s.v[s.v.length - 1]) });
-      });
-      ends.sort(function (a, b) { return a.y - b.y; });                // end labels, nudged apart when they would collide
-      for (var i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 17) ends[i].y = ends[i - 1].y + 17;
-      ends.forEach(function (e) {
-        g.appendChild(svg('text', { 'class': 'lab', x: m.l + pw + 10, y: e.y + 4.5 },
-          (narrow ? '' : e.s.name + ' ') + cfg.fmt(e.s.v[e.s.v.length - 1])));
-      });
-      root.appendChild(g);
-
-      var tip = el('div', 'tip');
+      const narrow = root.clientWidth < 440, W = narrow ? 360 : 540, H = narrow ? 260 : 300;
+      const m = { l: 40, r: narrow ? 62 : 148, t: 14, b: 42 }, pw = W - m.l - m.r, ph = H - m.t - m.b;
+      const fx = (v) => m.l + pw * (v - cfg.x[0]) / (cfg.x[1] - cfg.x[0]), fy = (v) => m.t + ph * (1 - (v - cfg.y[0]) / (cfg.y[1] - cfg.y[0]));
+      if (narrow) {                                            // wide charts name each line at its end instead
+        const lg = el('ul', 'legend');
+        cfg.series.forEach((s) => { const li = el('li'), k = el('i'); k.style.background = s.color; li.append(k, s.name); lg.append(li); });
+        root.append(lg);
+      }
+      const g = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': cfg.label, 'class': live ? 'live' : '' });
+      cfg.yt.forEach((v) => g.append(svg('line', { 'class': 'grid', x1: m.l, x2: m.l + pw, y1: fy(v), y2: fy(v) }), svg('text', { 'class': 'axis', x: m.l - 10, y: fy(v) + 4.5, 'text-anchor': 'end' }, v)));
+      cfg.xs.forEach((v) => g.append(svg('text', { 'class': 'axis', x: fx(v), y: m.t + ph + 20, 'text-anchor': 'middle' }, v)));
+      g.append(svg('text', { 'class': 'axis', x: m.l + pw / 2, y: H - 3, 'text-anchor': 'middle' }, 'history length (chunks)'));
+      const cross = svg('line', { 'class': 'cross', y1: m.t, y2: m.t + ph, visibility: 'hidden' });
+      g.append(cross);
+      const ends = cfg.series.map((s) => {
+        const d = s.v.map((y, i) => (i ? 'L' : 'M') + fx(cfg.xs[i]).toFixed(1) + ' ' + fy(y).toFixed(1)).join(' ');
+        g.append(svg('path', { d: d, stroke: s.color, 'class': s.dash ? 'ln dash' : 'ln', pathLength: s.dash ? null : 1 }));
+        if (!s.dash) s.v.forEach((y, i) => { const c = svg('circle', { cx: fx(cfg.xs[i]), cy: fy(y), r: 4.2, fill: s.color, 'class': 'pt' }); c.style.transitionDelay = 250 + i * 260 + 'ms'; g.append(c); });
+        return { s: s, y: fy(s.v[s.v.length - 1]) };
+      }).sort((a, b) => a.y - b.y);
+      for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 17) ends[i].y = ends[i - 1].y + 17;
+      ends.forEach((e) => g.append(svg('text', { 'class': 'lab', x: m.l + pw + 10, y: e.y + 4.5 }, (narrow ? '' : e.s.name + ' ') + cfg.fmt(e.s.v[e.s.v.length - 1]))));
+      const tip = el('div', 'tip');
       tip.hidden = true;
-      root.appendChild(tip);
-      function at(i) {
-        cross.setAttribute('x1', fx(cfg.xs[i])); cross.setAttribute('x2', fx(cfg.xs[i]));
-        cross.setAttribute('visibility', 'visible');
+      root.append(g, tip);
+      g.addEventListener('pointermove', (e) => {
+        const box = g.getBoundingClientRect(), k = box.width / W, px = (e.clientX - box.left) / k, host = root.getBoundingClientRect();
+        let i = 0;
+        cfg.xs.forEach((v, j) => { if (Math.abs(fx(v) - px) < Math.abs(fx(cfg.xs[i]) - px)) i = j; });
+        cross.setAttribute('x1', fx(cfg.xs[i])); cross.setAttribute('x2', fx(cfg.xs[i])); cross.setAttribute('visibility', 'visible');
         tip.textContent = '';
-        tip.appendChild(el('b', null, cfg.xs[i] + ' chunks'));
-        series.forEach(function (s) {
-          var row = el('span'), name = el('em'), dot = el('i');
-          dot.style.background = s.color;
-          name.appendChild(dot); name.appendChild(document.createTextNode(s.name));
-          row.appendChild(name); row.appendChild(document.createTextNode(cfg.fmt(s.v[i])));
-          tip.appendChild(row);
-        });
+        tip.append(el('b', null, cfg.xs[i] + ' chunks'));
+        cfg.series.forEach((s) => { const r = el('span'), n = el('em'), dot = el('i'); dot.style.background = s.color; n.append(dot, s.name); r.append(n, cfg.fmt(s.v[i])); tip.append(r); });
         tip.hidden = false;
-        var box = g.getBoundingClientRect(), k = box.width / W, base = root.getBoundingClientRect();
-        var left = box.left - base.left + fx(cfg.xs[i]) * k + 14;
+        let left = box.left - host.left + fx(cfg.xs[i]) * k + 14;
         if (left + tip.offsetWidth > root.clientWidth - 4) left -= tip.offsetWidth + 28;
-        tip.style.top = (box.top - base.top + m.t * k + 6) + 'px';
         tip.style.left = Math.max(left, 4) + 'px';
-      }
-      function nearest(clientX) {
-        var box = g.getBoundingClientRect(), x = (clientX - box.left) / box.width * W, best = 0;
-        cfg.xs.forEach(function (v, i) { if (Math.abs(fx(v) - x) < Math.abs(fx(cfg.xs[best]) - x)) best = i; });
-        return best;
-      }
-      g.addEventListener('pointermove', function (e) { at(nearest(e.clientX)); });
-      g.addEventListener('pointerleave', function () { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); });
+        tip.style.top = box.top - host.top + m.t * k + 6 + 'px';
+      });
+      g.addEventListener('pointerleave', () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); });
     }
+    onWidth(root, draw);
     draw();
-    return draw;
+    once(root, () => { live = true; $('svg', root).classList.add('live'); }, 0.4);
   }
-  var C = { sup: '#1565c0', native: '#c62828', ink: '#161b26', muted: '#5d6676' };
-  var redraw = [
-    lineChart($('#chart-robust'), {
-      label: 'Success on Return to K-th Light at history lengths of 28, 44, 76 and 108 chunks',
-      xs: [28, 44, 76, 108], x: [22, 112], y: [0, 100], yt: [0, 25, 50, 75, 100], xlabel: 'history length (chunks)',
-      fmt: function (v) { return v + '%'; },
-      series: [
-        { key: 'oracle', name: 'Oracle', color: C.muted, dash: true, v: [95, 100, 100, 100] },
-        { key: 'sup', name: 'ReWAM-Sup', color: C.sup, v: [80, 80, 65, 60] },
-        { key: 'native', name: 'ReWAM-Native', color: C.native, v: [45, 30, 40, 40] },
-        { key: 'dense', name: 'LingBot-VA', color: C.ink, v: [70, 65, 0, 0] }
-      ]
-    }),
-    lineChart($('#chart-latency'), {
-      label: 'Seconds per inference at history lengths of 8, 27, 54 and 145 chunks',
-      xs: [8, 27, 54, 145], x: [0, 150], y: [6, 12], yt: [6, 8, 10, 12], xlabel: 'history length (chunks)',
-      fmt: function (v) { return v.toFixed(2) + ' s'; },
-      series: [
-        { key: 'dense', name: 'LingBot-VA', color: C.ink, v: [6.75, 7.49, 8.35, 11.25] },
-        { key: 'native', name: 'ReWAM', color: C.native, v: [6.84, 7.02, 7.01, 7.04] }
-      ]
-    })
-  ];
-  var wasNarrow = $('#chart-robust').clientWidth < 440;
-  window.addEventListener('resize', function () {
-    var now = $('#chart-robust').clientWidth < 440;
-    if (now !== wasNarrow) { wasNarrow = now; redraw.forEach(function (f) { f(); }); }
+  lineChart($('#chart-robust'), {
+    label: 'Success on Return to K-th Light at history lengths of 28, 44, 76 and 108 chunks',
+    xs: [28, 44, 76, 108], x: [22, 112], y: [0, 100], yt: [0, 25, 50, 75, 100], fmt: (v) => v + '%',
+    series: [
+      { name: 'Oracle', color: '#5d6676', dash: true, v: [95, 100, 100, 100] }, { name: 'ReWAM-Sup', color: '#1565c0', v: [80, 80, 65, 60] },
+      { name: 'ReWAM-Native', color: '#c62828', v: [45, 30, 40, 40] }, { name: 'LingBot-VA', color: '#161b26', v: [70, 65, 0, 0] }
+    ]
+  });
+  lineChart($('#chart-latency'), {
+    label: 'Seconds per inference at history lengths of 8, 27, 54 and 145 chunks',
+    xs: [8, 27, 54, 145], x: [0, 150], y: [6, 12], yt: [6, 8, 10, 12], fmt: (v) => v.toFixed(2) + ' s',
+    series: [{ name: 'LingBot-VA', color: '#161b26', v: [6.75, 7.49, 8.35, 11.25] }, { name: 'ReWAM', color: '#c62828', v: [6.84, 7.02, 7.01, 7.04] }]
   });
 
-  /* ================================================================ ATH: 100 episodes, one square each */
-  (function waffle() {
-    var E = M.ath, root = $('#wf'), tip = $('#wf-tip'), group = 'evidence';
-    var FOUND = ['neither visit found', 'one of two visits found', 'both visits found'];
-    function square(e) {
-      var b = el('button', 'sq ' + (e[4] ? 'ok' : 'bad') + ' f' + e[2]);
-      b.type = 'button';
-      var text = 'Scene ' + (e[0] + 1) + ', instruction ' + e[1] + ': ' + FOUND[e[2]] + ', ' + (e[4] ? 'success' : 'failure') + '.';
-      b.setAttribute('aria-label', text);
-      function show() { tip.textContent = text; }
-      b.addEventListener('pointerenter', show);
-      b.addEventListener('focus', show);
-      b.addEventListener('click', show);
+  /* ================================================================ ATH: 100 episodes that regroup */
+  (function episodes() {
+    const root = $('#wf'), tip = $('#wf-tip'), GAP = 5;
+    const E = M.ath.slice().sort((a, b) => b[4] - a[4] || b[2] - a[2]);
+    const NOTE = 'Each mark is one Audit Tote History episode with ReWAM-Sup; squares succeeded, circles failed. The task needs evidence from two past visits.';
+    let group = 'outcome';
+    const heads = [el('p', 'wf-cap'), el('p', 'wf-cap')];
+    const marks = E.map((e) => {
+      const b = el('span', 'sq ' + (e[4] ? 'ok' : 'bad'));
+      b.addEventListener('pointerenter', () => { tip.textContent = 'Scene ' + (e[0] + 1) + ', instruction ' + e[1] + ': ' + e[2] + ' of 2 visits found, ' + (e[4] ? 'success' : 'failure') + '.'; });
+      b.addEventListener('pointerleave', () => { tip.textContent = NOTE; });
       return b;
+    });
+    root.append.apply(root, heads.concat(marks));
+    function cap(h, big, text, x, y) {
+      h.textContent = '';
+      if (big) h.append(el('b', null, big), text);
+      h.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+      h.style.opacity = big ? 1 : 0;
     }
-    function block(title, list, sub) {
-      var g = el('div', 'wf-group'), ok = list.filter(function (e) { return e[4]; }).length;
-      var head = el('div', 'wf-head');
-      head.appendChild(el('span', 'wf-big', sub === 'success' ? ok + ' of ' + list.length : String(list.length)));
-      head.appendChild(el('span', 'wf-title', title));
-      head.appendChild(el('span', 'wf-sub', sub === 'success' ? 'episodes succeed' : 'episodes'));
-      var grid = el('div', 'wf-grid');
-      list.slice().sort(function (a, b) { return b[4] - a[4] || b[2] - a[2]; }).forEach(function (e) { grid.appendChild(square(e)); });
-      g.appendChild(head); g.appendChild(grid);
-      g.style.flexGrow = list.length;
-      root.appendChild(g);
-    }
-    function render() {
-      root.textContent = '';
-      if (group === 'evidence') {
-        block('Both visits found', E.filter(function (e) { return e[2] === 2; }), 'success');
-        block('One found', E.filter(function (e) { return e[2] === 1; }), 'success');
-        block('None found', E.filter(function (e) { return e[2] === 0; }), 'success');
-      } else {
-        block('Succeeded', E.filter(function (e) { return e[4]; }), 'count');
-        block('Failed', E.filter(function (e) { return !e[4]; }), 'count');
+    function layout() {
+      const W = root.clientWidth, narrow = W < 640, size = narrow ? 18 : 26, p = size + GAP, top = 58;
+      const spot = (list, x, y, w) => {
+        const n = Math.floor((w + GAP) / p);
+        list.forEach((m, i) => { m.style.width = m.style.height = size + 'px'; m.style.transform = 'translate(' + (x + i % n * p) + 'px,' + (y + Math.floor(i / n) * p) + 'px)'; m.style.transitionDelay = i * 5 + 'ms'; });
+        return Math.ceil(list.length / n) * p;
+      };
+      if (group === 'outcome') {
+        cap(heads[0], '65 of 100', 'succeed', 0, 0);
+        cap(heads[1], '', '', 0, 0);
+        root.style.height = top + spot(marks, 0, top, W) + 'px';
+        return;
       }
-      tip.textContent = group === 'evidence'
-        ? 'When both visits are retrieved, 64 of 68 episodes succeed. When either is missed, 1 of 32 does.'
-        : 'Of the 35 failures, 31 are missing at least one of the two visits.';
+      const full = marks.filter((m, i) => E[i][2] === 2), miss = marks.filter((m, i) => E[i][2] < 2), gap = 48;
+      cap(heads[0], '64 of 68', 'succeed when both visits are found', 0, 0);
+      if (narrow) {
+        const h = top + spot(full, 0, top, W) + 22;
+        cap(heads[1], '1 of 32', 'succeeds when either is missed', 0, h);
+        root.style.height = h + top + spot(miss, 0, h + top, W) + 'px';
+      } else {
+        const w1 = (W - gap) * 0.64, w2 = W - gap - w1;
+        cap(heads[1], '1 of 32', 'succeeds when either is missed', w1 + gap, 0);
+        root.style.height = top + Math.max(spot(full, 0, top, w1), spot(miss, w1 + gap, top, w2)) + 'px';
+      }
     }
-    segmented($('#wf-group'), 'group', group, function (v) { group = v; render(); });
-    $('#wf-explore').addEventListener('click', function () { window.mosaicExplore('audit', 2, 'sup'); });
-    render();
+    let touched = false;
+    const set = segmented($('#wf-group'), 'group', group, (g) => { touched = true; group = g; layout(); });
+    tip.textContent = NOTE;
+    onWidth(root, layout);
+    layout();
+    once(root, () => setTimeout(() => { if (!touched) set('evidence'); }, reduced ? 0 : 900), 0.6);
   })();
 
   /* ================================================================ copy BibTeX */
-  var copy = $('#copy-bib');
-  copy.addEventListener('click', function () {
-    var text = $('#bibtex').textContent;
-    var done = function () { copy.textContent = 'Copied'; setTimeout(function () { copy.textContent = 'Copy BibTeX'; }, 1800); };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () {});
+  const copy = $('#copy-bib');
+  copy.addEventListener('click', () => {
+    const done = () => { copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy BibTeX'; }, 1800); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText($('#bibtex').textContent).then(done, () => {});
     else {
-      var r = document.createRange(); r.selectNodeContents($('#bibtex'));
-      var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
-      try { document.execCommand('copy'); done(); } catch (err) { /* selection stays so the visitor can copy by hand */ }
+      const r = document.createRange(), s = window.getSelection();
+      r.selectNodeContents($('#bibtex')); s.removeAllRanges(); s.addRange(r);
+      try { document.execCommand('copy'); done(); } catch (err) { /* the text stays selected to copy by hand */ }
     }
   });
 })();
