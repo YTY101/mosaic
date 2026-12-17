@@ -47,7 +47,7 @@ section[id] { scroll-margin-top: 8px; }
 .btn.primary { background: var(--ink); color: #fff; }
 .btn.primary:hover { background: var(--accent); border-color: var(--accent); }
 .btn.off { border-color: var(--line); color: var(--muted); }
-button.btn:hover { background: var(--ink); color: #fff; }
+button.btn:hover, a.btn:not(.primary):hover { background: var(--ink); color: #fff; }
 .textbtn { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .fine { margin: 16px 0 0; max-width: 100ch; font-size: 14.5px; line-height: 1.5; color: var(--muted); }
 .chip { position: absolute; left: 12px; top: 12px; padding: 5px 12px; border-radius: 999px; background: rgba(20, 26, 54, .88); color: #fff; font-size: 14px; font-weight: 500; }
@@ -269,6 +269,7 @@ table.data tr.avg > * { border-top: 1.5px solid var(--ink); font-weight: 700; }
   body { font-size: 16px; }
   .wrap { width: calc(100% - 32px); }
   .hero { padding-bottom: 40px; }
+  .topnav { column-gap: 2.5vw; font-size: clamp(12px, 3.8vw, 15px); }
   .byline { font-size: 14px; }
   .slots { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .sentence { font-size: 21px; }
