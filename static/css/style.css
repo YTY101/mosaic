@@ -131,7 +131,9 @@ h2 { margin: 0; font-size: clamp(30px, 3.6vw, 44px); line-height: 1.1; letter-sp
 .phase { margin: 0; display: grid; grid-template-rows: 1fr auto; gap: 12px; }
 .phase video { transition: opacity .45s; }
 .prog { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: var(--accent); transform: scaleX(0); transform-origin: 0 50%; }
-.phase figcaption { order: -1; display: grid; gap: 3px; align-content: start; }
+.phase figcaption { order: -1; display: grid; gap: 3px; align-content: end; }
+.phase .chips { margin: 4px 0 6px; }
+.phase .chipbtn { padding: 5px 12px; }
 .phase figcaption span { font-size: 14.5px; color: var(--muted); }
 .phase q { font-size: clamp(17px, 1.65vw, 21px); line-height: 1.4; font-weight: 500; letter-spacing: -0.005em; quotes: "“" "”"; transition: opacity .45s; }
 .p-hist #ph-exec video { opacity: .35; }

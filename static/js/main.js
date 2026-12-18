@@ -174,9 +174,10 @@
   /* ================================================================ benchmark: experience first, then the instruction */
   (function tasks() {
     const X = M.explorer, dir = 'static/media/ex/';
-    // the instruction shown for each task; every one of these rollouts succeeded
+    // the instruction shown first for each task
     const PICK = { srb: 'green', srb6: 'cyan', rbt: 'blue', kth6: '2', audit: '1', crr: '1', parcels: '2' };
-    const tabs = $('#ex-tabs'), root = $('#ex');
+    const COLOR = { red: '#e53935', green: '#43a047', blue: '#1e88e5', cyan: '#00acc1', magenta: '#d81b60', yellow: '#f9a825' };
+    const tabs = $('#ex-tabs'), chips = $('#ex-chips'), root = $('#ex');
     const part = (sel) => { const f = $(sel); return { v: $('video', f), bar: $('.prog', f), btn: $('.stage', f) }; };
     const H = part('#ph-hist'), E = part('#ph-exec');
     let task = X.order[0], phase = 'idle', timer = 0, inView = false;
@@ -193,18 +194,34 @@
     });
 
     function setPhase(p) { phase = p; root.className = 'ex p-' + p; }
+    // every instruction has a successful rollout from ReWAM-Sup or, failing that, ReWAM-Agent
+    function setIns(x) {
+      $$('.chipbtn', chips).forEach((b) => b.setAttribute('aria-checked', String(b.dataset.ins === x.id)));
+      $('#ex-prompt').textContent = x.prompt;
+      E.v.pause();
+      E.v.src = dir + task + '_' + (x.runs.sup.success ? 'sup' : 'agent') + '_' + x.id + '.mp4';
+    }
     function load() {
-      const t = X.tasks[task], ins = t.instructions.filter((x) => x.id === PICK[task])[0];
+      const t = X.tasks[task];
       clearTimeout(timer);
       $$('.ex-tab', tabs).forEach((b) => b.setAttribute('aria-selected', String(b.dataset.task === task)));
       $('#ex-demand').textContent = t.demand.charAt(0).toUpperCase() + t.demand.slice(1) + '.';
       $('#ex-blurb').textContent = t.blurb;
       $('#ex-prefix').textContent = t.prefix_prompt;
-      $('#ex-prompt').textContent = ins.prompt;
-      H.v.pause(); E.v.pause();
+      chips.textContent = '';
+      t.instructions.forEach((x) => {
+        const b = button('chipbtn');
+        b.setAttribute('role', 'radio');
+        b.dataset.ins = x.id;
+        if (COLOR[x.id]) { const d = el('span', 'dot'); d.style.background = COLOR[x.id]; b.append(d); }
+        b.append(x.chip);
+        b.addEventListener('click', () => { setIns(x); start('exec'); });
+        chips.append(b);
+      });
+      H.v.pause();
       H.v.src = dir + task + '_history.mp4';
       E.v.poster = dir + task + '_start.jpg';
-      E.v.src = dir + task + '_sup_' + ins.id + '.mp4';
+      setIns(t.instructions.filter((x) => x.id === PICK[task])[0]);
       setPhase('idle');
     }
     function start(from) {
