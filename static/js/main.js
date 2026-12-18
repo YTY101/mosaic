@@ -186,7 +186,7 @@
       const b = button('ex-tab'), img = el('img');
       b.setAttribute('role', 'tab');
       b.dataset.task = k;
-      img.src = dir + k + '_start.jpg';
+      img.src = dir + k + '_expert_start.jpg';
       img.alt = '';
       b.append(img, el('span', null, X.tasks[k].name));
       b.addEventListener('click', () => { task = k; load(); start('hist'); });
@@ -194,12 +194,12 @@
     });
 
     function setPhase(p) { phase = p; root.className = 'ex p-' + p; }
-    // every instruction has a successful rollout from ReWAM-Sup or, failing that, ReWAM-Agent
+    // every clip is an expert demonstration: one scene per task, one episode per instruction
     function setIns(x) {
       $$('.chipbtn', chips).forEach((b) => b.setAttribute('aria-checked', String(b.dataset.ins === x.id)));
       $('#ex-prompt').textContent = x.prompt;
       E.v.pause();
-      E.v.src = dir + task + '_' + (x.runs.sup.success ? 'sup' : 'agent') + '_' + x.id + '.mp4';
+      E.v.src = dir + task + '_expert_' + x.id + '.mp4';
     }
     function load() {
       const t = X.tasks[task];
@@ -219,8 +219,8 @@
         chips.append(b);
       });
       H.v.pause();
-      H.v.src = dir + task + '_history.mp4';
-      E.v.poster = dir + task + '_start.jpg';
+      H.v.src = dir + task + '_expert_history.mp4';
+      E.v.poster = dir + task + '_expert_start.jpg';
       setIns(t.instructions.filter((x) => x.id === PICK[task])[0]);
       setPhase('idle');
     }
