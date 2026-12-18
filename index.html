@@ -24,6 +24,7 @@
       <a href="#results">Results</a>
       <a href="#video">Video</a>
       <a href="#cite">Cite</a>
+      <a href="https://arxiv.org/abs/2612.27226" target="_blank" rel="noopener noreferrer">Paper <span aria-hidden="true">↗</span></a>
       <a href="https://github.com/YTY101/MOSAIC-Code" target="_blank" rel="noopener noreferrer">Code <span aria-hidden="true">↗</span></a>
     </nav>
 
@@ -32,13 +33,14 @@
     <p class="byline">
       <span><a href="https://yty101.github.io/" target="_blank" rel="noopener noreferrer">Tingyi Yang</a><sup>*</sup></span>,
       <span><a href="https://zyinghua.github.io/" target="_blank" rel="noopener noreferrer">Yinghua Zhou</a><sup>*</sup></span>,
-      <span>Hao Gu<sup>*</sup></span>, <span>Hao Dong</span>,
+      <span><a href="https://openreview.net/profile?id=~Hao_Gu10" target="_blank" rel="noopener noreferrer">Hao Gu</a><sup>*</sup></span>,
+      <span><a href="https://www.linkedin.com/in/hao-dong-711324309/" target="_blank" rel="noopener noreferrer">Hao Dong</a></span>,
       <span><a href="https://maulikb.com/" target="_blank" rel="noopener noreferrer">Maulik Bhatt</a></span>,
       <span><a href="https://thangvubk.github.io/" target="_blank" rel="noopener noreferrer">Thang Vu</a></span>,
-      <span>Charles C Ochoa</span>,
+      <span><a href="https://www.linkedin.com/in/cochoa0x1" target="_blank" rel="noopener noreferrer">Charles C Ochoa</a></span>,
       <span><a href="https://rowanmcallister.github.io/" target="_blank" rel="noopener noreferrer">Rowan Thomas McAllister</a></span>,
       <span><a href="https://ivasiljevic.github.io/" target="_blank" rel="noopener noreferrer">Igor Vasiljevic</a></span>,
-      <span><a href="https://vitorguizilini.github.io/" target="_blank" rel="noopener noreferrer">Vitor Campagnolo Guizilini</a><sup>†</sup></span>,
+      <span><a href="https://vitorguizilini.github.io/" target="_blank" rel="noopener noreferrer">Vitor Guizilini</a><sup>†</sup></span>,
       <span><a href="https://junjieye.com/" target="_blank" rel="noopener noreferrer">Junjie Ye</a><sup>†</sup></span>,
       <span><a href="https://yuewang.xyz/" target="_blank" rel="noopener noreferrer">Yue Wang</a><sup>†</sup></span>
     </p>
@@ -67,43 +69,69 @@
 </header>
 
 <section class="wrap intro">
-  <p class="big">When the task arrives after the experience, the current view is not enough, and most of the past is noise. MOSAIC tests whether a robot can find the part that matters.</p>
   <ul class="links">
-    <li><a class="btn primary" href="#video">Watch the 3-minute video</a></li>
+    <li><a class="btn primary" href="https://arxiv.org/abs/2612.27226" target="_blank" rel="noopener noreferrer">Paper on arXiv</a></li>
     <li><a class="btn" href="https://github.com/YTY101/MOSAIC-Code" target="_blank" rel="noopener noreferrer">GitHub repository</a></li>
-    <li><span class="btn off" aria-disabled="true">Paper (under review)</span></li>
+    <li><a class="btn" href="#video">Watch the 3-minute video</a></li>
   </ul>
-  <details class="more">
-    <summary>Read the abstract</summary>
-    <div class="abstract">
+  <h2 class="abs-title">Abstract</h2>
+  <div class="abstract">
     <p>Humans often experience daily events without knowing which details a later request will need. Motivated by this, we formulate late-bound manipulation, where a robot collects experience before receiving its task instruction. In this setting, the current observation alone is insufficient, and only a task-dependent part of history is useful. Existing memory policies typically process the full history, yet more history is not better. Irrelevant past events distract execution while driving up GPU memory use and latency. To this end, prior methods commonly compress the entire history, which is lossy and drops fine details before the task is known.</p>
     <p>To study this problem, we introduce MOSAIC, a benchmark that pairs a shared history and starting state with different later instructions, along with ground-truth annotations of the relevant events. We further introduce ReWAM, a sparse-retrieval framework for world–action modeling, with three baselines (ReWAM-Native, ReWAM-Sup, and ReWAM-Agent). Each baseline retains detailed visual history in memory and reads a few task-relevant chunks at inference. Experiments show that full-history conditioning works for simple tasks, whereas temporal, relational, and trajectory tasks require selective recall. Controlled interventions further separate failures in finding past evidence from failures in using it, while sparse access keeps inference latency nearly constant over long histories.</p>
   </div>
-  </details>
 </section>
 
 <section id="benchmark" class="wrap block">
-  <h2>One history, many questions</h2>
-  <p class="section-intro">Seven tasks, each testing a different kind of recall. Three ReWAM variants answer the same instruction from the same history.</p>
+  <h2>Seven tasks, seven kinds of recall</h2>
+  <p class="section-intro">In every task the robot gathers experience first. The instruction arrives afterwards, and only part of that experience can answer it.</p>
 
   <div id="ex-tabs" class="ex-tabs" role="tablist" aria-label="Task"></div>
 
   <div id="ex" class="ex">
-    <div class="ex-top">
-      <p id="ex-prompt" class="prompt" aria-live="polite"></p>
-      <div id="ex-chips" class="chips" role="radiogroup" aria-label="Instruction"></div>
+    <p class="ex-about"><b id="ex-demand"></b> <span id="ex-blurb"></span></p>
+    <div class="duo">
+      <figure class="phase" id="ph-hist">
+        <button type="button" class="stage" aria-label="Replay from the start">
+          <video muted playsinline preload="metadata"></video>
+          <span class="chip">Experience</span>
+          <i class="prog"></i>
+        </button>
+        <figcaption><span>While it watches, the robot is told</span><q id="ex-prefix"></q></figcaption>
+      </figure>
+      <figure class="phase" id="ph-exec">
+        <button type="button" class="stage" aria-label="Replay the execution">
+          <video muted playsinline preload="metadata"></video>
+          <span class="chip">Execution</span>
+          <span class="verdict ok">Success</span>
+          <i class="prog"></i>
+        </button>
+        <figcaption><span>Then the instruction arrives</span><q id="ex-prompt" aria-live="polite"></q></figcaption>
+      </figure>
     </div>
-    <div class="film-wrap">
-      <div id="ex-film" class="film" role="img"></div>
-      <div id="ex-need" class="need-row" aria-hidden="true"></div>
-      <div id="ex-peek" class="peek" hidden><span class="peek-img"></span><span class="peek-cap"></span></div>
-    </div>
-    <div id="ex-runs" class="runs"></div>
-    <p class="fine">The strip is the stored history; underlined moments are the evidence this instruction needs. Ticks show what each model reads. One real evaluation scene per task. <button type="button" id="ex-replay" class="textbtn">Replay</button></p>
+    <p class="fine">One evaluation scene per task, in simulation and sped up. Each execution is a successful ReWAM-Sup rollout.</p>
   </div>
 </section>
 
-<section id="rewam" class="scrolly">
+<section id="rewam" class="wrap block">
+  <h2>Three ReWAM baselines</h2>
+  <p class="section-intro">All three keep the detailed visual history and read only a few chunks for each prediction. They differ in how those chunks are chosen.</p>
+  <div class="variants">
+    <figure class="variant native">
+      <div class="v-dia" data-kind="native" aria-hidden="true"></div>
+      <figcaption><b>ReWAM-Native</b>Learns to score the history from video and action prediction alone, with no evidence labels.</figcaption>
+    </figure>
+    <figure class="variant sup">
+      <div class="v-dia" data-kind="sup" aria-hidden="true"></div>
+      <figcaption><b>ReWAM-Sup</b>Same architecture, plus a retrieval loss from MOSAIC’s keyframe annotations.</figcaption>
+    </figure>
+    <figure class="variant agent">
+      <div class="v-dia" data-kind="agent" aria-hidden="true"></div>
+      <figcaption><b>ReWAM-Agent</b>An external reasoning agent reads the instruction and the history and picks the moments, replacing the learned retriever.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="rw-scroll" class="scrolly">
   <div class="pin">
     <div class="wrap">
       <h2>ReWAM keeps everything and reads little</h2>
@@ -114,21 +142,14 @@
       </div>
       <p id="rw-caption" class="rw-caption" aria-live="polite"></p>
       <div id="rw" class="rw" role="img" aria-label="Memory of 123 stored chunks, their retrieval scores, and the chunks that are read">
-        <div class="rw-zone"><span>evidence</span></div>
+        <div class="rw-zone"><span>green block’s path</span></div>
         <div class="rw-bars"></div>
         <div class="rw-regs"></div>
         <div class="rw-film"></div>
         <svg class="rw-wires" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"></svg>
         <div class="rw-reader"></div>
       </div>
-      <div class="rw-foot">
-        <div class="seg" role="radiogroup" aria-label="Who selects the chunks" id="rw-model">
-          <button type="button" role="radio" data-model="native">Native</button>
-          <button type="button" role="radio" data-model="sup">Sup</button>
-          <button type="button" role="radio" data-model="agent">Agent</button>
-        </div>
-        <p id="rw-who" class="rw-who"></p>
-      </div>
+      <p class="fine rw-note">Shown with ReWAM-Sup on one Replay Block Trajectory scene.</p>
     </div>
   </div>
 </section>
@@ -162,16 +183,6 @@
       <figcaption>Seconds per inference on one RTX 6000 Ada. At 145 chunks ReWAM is 1.60× faster and reads about 30 times fewer tokens.</figcaption>
     </figure>
   </div>
-
-  <div class="wf-head">
-    <h3 class="sub">Find the evidence, and the task usually succeeds</h3>
-    <div class="seg" role="radiogroup" aria-label="Group the episodes" id="wf-group">
-      <button type="button" role="radio" data-group="outcome">All 100 episodes</button>
-      <button type="button" role="radio" data-group="evidence">Split by evidence</button>
-    </div>
-  </div>
-  <div id="wf" class="wf"></div>
-  <p id="wf-tip" class="fine" aria-live="polite"></p>
 </section>
 
 <section id="video" class="wrap block">
@@ -182,14 +193,16 @@
 <section id="cite" class="wrap block">
   <h2>Cite</h2>
   <div class="bib">
-    <pre id="bibtex">@misc{mosaic2026,
-  title  = {MOSAIC: Benchmarking Late-Bound Robotic Manipulation},
+    <pre id="bibtex">@misc{yang2026mosaicbenchmarkinglateboundrobotic,
+  title = {MOSAIC: Benchmarking Late-Bound Robotic Manipulation},
   author = {Tingyi Yang and Yinghua Zhou and Hao Gu and Hao Dong and
-            Maulik Bhatt and Thang Vu and Charles C Ochoa and Rowan Thomas McAllister and
-            Igor Vasiljevic and Vitor Campagnolo Guizilini and
-            Junjie Ye and Yue Wang},
-  year   = {2026},
-  note   = {Under review}
+            Maulik Bhatt and Thang Vu and Charles Ochoa and Rowan McAllister and
+            Igor Vasiljevic and Vitor Guizilini and Junjie Ye and Yue Wang},
+  year = {2026},
+  eprint = {2612.27226},
+  archivePrefix = {arXiv},
+  primaryClass = {cs.RO},
+  url = {https://arxiv.org/abs/2612.27226}
 }</pre>
     <button type="button" id="copy-bib" class="btn">Copy BibTeX</button>
   </div>

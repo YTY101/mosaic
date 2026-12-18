@@ -51,9 +51,6 @@
     set(initial, true);
     return set;
   }
-  const COLOR = { red: '#e53935', green: '#43a047', blue: '#1e88e5', cyan: '#00acc1', magenta: '#d81b60', yellow: '#f9a825' };
-  const ORDER = ['native', 'sup', 'agent'];
-  const NAME = { native: 'ReWAM-Native', sup: 'ReWAM-Sup', agent: 'ReWAM-Agent' };
 
   /* ================================================================ hero: the stored history spells the name */
   (function hero() {
@@ -174,12 +171,15 @@
     requestAnimationFrame(tick);
   })();
 
-  /* ================================================================ benchmark: three models answer together */
-  (function explorer() {
+  /* ================================================================ benchmark: experience first, then the instruction */
+  (function tasks() {
     const X = M.explorer, dir = 'static/media/ex/';
-    const tabs = $('#ex-tabs'), chips = $('#ex-chips'), film = $('#ex-film'), need = $('#ex-need'), peek = $('#ex-peek');
-    let task = 'audit', ins = 0, started = false;
-    const T = () => X.tasks[task], I = () => T().instructions[ins];
+    // the instruction shown for each task; every one of these rollouts succeeded
+    const PICK = { srb: 'green', srb6: 'cyan', rbt: 'blue', kth6: '2', audit: '1', crr: '1', parcels: '2' };
+    const tabs = $('#ex-tabs'), root = $('#ex');
+    const part = (sel) => { const f = $(sel); return { v: $('video', f), bar: $('.prog', f), btn: $('.stage', f) }; };
+    const H = part('#ph-hist'), E = part('#ph-exec');
+    let task = X.order[0], phase = 'idle', timer = 0, inView = false;
 
     X.order.forEach((k) => {
       const b = button('ex-tab'), img = el('img');
@@ -188,134 +188,88 @@
       img.src = dir + k + '_start.jpg';
       img.alt = '';
       b.append(img, el('span', null, X.tasks[k].name));
-      b.addEventListener('click', () => { started = true; task = k; ins = 0; renderTask(); run(); });
+      b.addEventListener('click', () => { task = k; load(); start('hist'); });
       tabs.append(b);
     });
-    const cards = {};
-    ORDER.forEach((m) => {
-      const c = el('article', 'run ' + m), stage = button('stage'), v = el('video'), badge = el('span', 'verdict'), lane = el('div', 'lane');
-      const found = el('span', 'found'), foot = el('div', 'run-foot');
-      v.muted = true; v.playsInline = true; v.preload = 'none';
-      stage.setAttribute('aria-label', 'Replay ' + NAME[m]);
-      stage.append(v, badge);
-      foot.append(el('b', null, NAME[m]), found);
-      c.append(foot, lane, stage);
-      stage.addEventListener('click', () => { started = true; runOne(m); });
-      $('#ex-runs').append(c);
-      v.addEventListener('ended', () => c.classList.add('done'));
-      cards[m] = { el: c, v: v, badge: badge, lane: lane, found: found, call: -1 };
-    });
 
-    function ticks(m, call) {
-      const c = cards[m], N = T().chunks, want = [].concat.apply([], I().groups);
-      if (c.call === call) return;
-      c.call = call;
-      // three ticks that slide from one decision to the next
-      const sel = I().runs[m].calls[call].filter((x) => x < N).sort((a, b) => a - b);
-      $$('.tick', c.lane).forEach((t, i) => {
-        t.style.opacity = i < sel.length ? 1 : 0;
-        if (i < sel.length) { t.style.left = (sel[i] + 0.5) / N * 100 + '%'; t.classList.toggle('hit', want.indexOf(sel[i]) >= 0); }
-      });
-    }
-    function drawFilm() {
-      const N = T().chunks, w = film.clientWidth / N, h = film.clientHeight, want = [].concat.apply([], I().groups);
-      film.textContent = '';
-      film.setAttribute('aria-label', 'History of ' + N + ' chunks: ' + T().events.map((e) => e.name).join(', ') + '. Evidence needed: ' + I().needs.join(', ') + '.');
-      for (let i = 0; i < N; i++) {
-        const s = el('span', want.indexOf(i) >= 0 ? 'need' : '');
-        s.style.backgroundImage = 'url(' + dir + task + '_chunks.jpg)';
-        slice(s, i, T().sprite.cols, T().sprite.rows, w, h);
-        film.append(s);
-      }
-      need.textContent = '';
-      I().groups.forEach((g) => {
-        const b = el('span');
-        b.style.left = g[0] / N * 100 + '%';
-        b.style.width = (g[g.length - 1] + 1 - g[0]) / N * 100 + '%';
-        need.append(b);
-      });
-    }
-    function renderTask() {
+    function setPhase(p) { phase = p; root.className = 'ex p-' + p; }
+    function load() {
+      const t = X.tasks[task], ins = t.instructions.filter((x) => x.id === PICK[task])[0];
+      clearTimeout(timer);
       $$('.ex-tab', tabs).forEach((b) => b.setAttribute('aria-selected', String(b.dataset.task === task)));
-      chips.textContent = '';
-      T().instructions.forEach((x, i) => {
-        const b = button('chipbtn');
-        b.setAttribute('role', 'radio');
-        if (COLOR[x.id]) { const d = el('span', 'dot'); d.style.background = COLOR[x.id]; b.append(d); }
-        b.append(x.chip);
-        b.addEventListener('click', () => { started = true; ins = i; renderIns(); run(); });
-        chips.append(b);
-      });
-      renderIns();
+      $('#ex-demand').textContent = t.demand.charAt(0).toUpperCase() + t.demand.slice(1) + '.';
+      $('#ex-blurb').textContent = t.blurb;
+      $('#ex-prefix').textContent = t.prefix_prompt;
+      $('#ex-prompt').textContent = ins.prompt;
+      H.v.pause(); E.v.pause();
+      H.v.src = dir + task + '_history.mp4';
+      E.v.poster = dir + task + '_start.jpg';
+      E.v.src = dir + task + '_sup_' + ins.id + '.mp4';
+      setPhase('idle');
     }
-    function renderIns() {
-      $$('.chipbtn', chips).forEach((b, i) => b.setAttribute('aria-checked', String(i === ins)));
-      $('#ex-prompt').textContent = '“' + I().prompt + '”';
-      drawFilm();
-      ORDER.forEach((m) => {
-        const c = cards[m], r = I().runs[m], N = T().chunks;
-        c.lane.textContent = '';
-        I().groups.forEach((g) => {
-          const z = el('span', 'zone');
-          z.style.left = g[0] / N * 100 + '%';
-          z.style.width = (g[g.length - 1] + 1 - g[0]) / N * 100 + '%';
-          c.lane.append(z);
-        });
-        for (let i = 0; i < 3; i++) c.lane.append(el('span', 'tick'));
-        c.call = -1;
-        ticks(m, 0);
-        c.el.classList.remove('done');
-        c.badge.textContent = r.success ? 'Success' : 'Failed';
-        c.badge.className = 'verdict ' + (r.success ? 'ok' : 'bad');
-        c.found.textContent = r.found + ' of ' + r.of + ' evidence found';
-        c.v.pause();
-        c.v.poster = dir + task + '_start.jpg';
-        c.v.src = dir + task + '_' + m + '_' + I().id + '.mp4';
-      });
+    function start(from) {
+      clearTimeout(timer);
+      const a = from === 'hist' ? H : E, b = from === 'hist' ? E : H;
+      b.v.pause();
+      if (from === 'hist' && E.v.readyState) E.v.currentTime = 0;
+      if (a.v.readyState) a.v.currentTime = 0;
+      setPhase(from);
+      play(a.v);
     }
-    function runOne(m) { const c = cards[m]; c.el.classList.remove('done'); c.v.currentTime = 0; play(c.v); }
-    function run() { ORDER.forEach(runOne); }
+    H.v.addEventListener('ended', () => { if (phase === 'hist') start('exec'); });
+    E.v.addEventListener('ended', () => {
+      if (phase !== 'exec') return;
+      setPhase('done');
+      if (!reduced) timer = setTimeout(() => { if (inView) start('hist'); else setPhase('idle'); }, 2600);
+    });
+    H.btn.addEventListener('click', () => start('hist'));
+    E.btn.addEventListener('click', () => start('exec'));
     (function tick() {
-      ORDER.forEach((m) => {
-        const v = cards[m].v, n = I().runs[m].calls.length;
-        if (v.duration) ticks(m, Math.min(Math.floor(v.currentTime / v.duration * n), n - 1));
-      });
+      const f = (x, on) => (phase === on ? (x.v.duration ? x.v.currentTime / x.v.duration : 0) : 0);
+      H.bar.style.transform = 'scaleX(' + (phase === 'exec' || phase === 'done' ? 1 : f(H, 'hist')) + ')';
+      E.bar.style.transform = 'scaleX(' + (phase === 'done' ? 1 : f(E, 'exec')) + ')';
       requestAnimationFrame(tick);
     })();
 
-    // move over the strip to look back through the history
-    const wrap = $('.film-wrap');
-    function look(e) {
-      const box = film.getBoundingClientRect(), t = T(), N = t.chunks;
-      const c = clamp(Math.floor((e.clientX - box.left) / box.width * N), 0, N - 1);
-      const ev = t.events.filter((x) => c >= x.lo && c < x.hi)[0], im = peek.firstChild;
-      im.style.backgroundImage = 'url(' + dir + task + '_chunks.jpg)';
-      sprite(im, c, t.sprite.cols, t.sprite.rows);
-      peek.lastChild.textContent = ev ? ev.name : 'chunk ' + (c + 1) + ' of ' + N;
-      peek.style.left = clamp((c + 0.5) / N * box.width, 84, box.width - 84) + 'px';
-      peek.hidden = false;
-    }
-    film.addEventListener('pointermove', look);
-    film.addEventListener('pointerdown', look);
-    film.addEventListener('pointerleave', () => { peek.hidden = true; });
-    $('#ex-replay').addEventListener('click', run);
+    load();
+    onVisible(root, (v) => {
+      inView = v;
+      if (!v) { H.v.pause(); E.v.pause(); return; }
+      if (reduced) return;
+      if (phase === 'hist') play(H.v); else if (phase === 'exec') play(E.v); else if (phase === 'idle') start('hist');
+    }, 0.4);
+  })();
 
-    renderTask();
-    onWidth(wrap, drawFilm);
-    if (!reduced) once($('#ex-runs'), () => { if (!started) run(); }, 0.5);
+  /* ================================================================ ReWAM: three ways to choose the chunks */
+  (function variants() {
+    const N = 16, PICKS = [3, 8, 12], root = $('.variants');
+    const SCORE = [.22, .3, .18, .9, .42, .2, .28, .36, .82, .3, .16, .26, .95, .4, .24, .18];
+    const NOTE = { native: 'Scores trained by prediction losses only', sup: 'Scores also trained on annotated keyframes', agent: 'Chosen by the agent at inference' };
+    $$('.v-dia', root).forEach((d) => {
+      const kind = d.dataset.kind, top = el('div', 'v-top'), strip = el('div', 'v-strip'), marks = el('div', 'v-marks');
+      for (let i = 0; i < N; i++) {
+        const on = PICKS.indexOf(i) >= 0, c = el('span', on ? 'sel' : '');
+        strip.append(c);
+        if (kind !== 'agent') { const b = el('i', on ? 'b sel' : 'b'); b.style.setProperty('--h', SCORE[i]); b.style.transitionDelay = i * 25 + 'ms'; top.append(b); }
+      }
+      if (kind === 'agent') {
+        top.append(el('span', 'v-agent', 'Reasoning agent'));
+        PICKS.forEach((p) => { const st = el('i', 'stem'); st.style.left = (p + 0.5) / N * 100 + '%'; top.append(st); });
+      }
+      if (kind === 'sup') PICKS.forEach((p) => { const m = el('i'); m.style.left = p / N * 100 + '%'; marks.append(m); });
+      marks.append(el('span', null, NOTE[kind]));
+      d.append(top, strip, marks);
+    });
+    if (reduced) root.classList.add('live'); else once(root, () => root.classList.add('live'), 0.4);
   })();
 
   /* ================================================================ ReWAM: scrolling drives write, score, read */
   (function rewam() {
-    const W = M.rewam, N = W.chunks, S = M.demo.sprite, sec = $('#rewam'), root = $('#rw');
+    const W = M.rewam, N = W.chunks, S = M.demo.sprite, sec = $('#rw-scroll'), root = $('#rw');
     const bars = $('.rw-bars'), regs = $('.rw-regs'), film = $('.rw-film'), wires = $('.rw-wires'), reader = $('.rw-reader'), zone = $('.rw-zone');
     const lo = W.groups[0][0], hi = W.groups[W.groups.length - 1].slice(-1)[0] + 1;
-    const WHO = {
-      native: 'Learns what to select from the prediction objective alone.',
-      sup: 'Adds supervision from MOSAIC’s evidence annotations.',
-      agent: 'Lets an external reasoning agent choose the moments.'
-    };
-    let step = -1, model = 'sup', stored = -1;
+    const model = 'sup';
+    let step = -1, stored = -1;
     const B = [], R = [], F = [];
     for (let i = 0; i < N; i++) {
       B.push(el('span')); R.push(el('span')); F.push(el('span'));
@@ -327,8 +281,8 @@
 
     const picks = () => W[model].sel.filter((c) => c < N).slice().sort((a, b) => a - b);
     function state() {
-      const sel = picks(), all = sel.concat([N - 1]), inside = sel.filter((c) => c >= lo && c < hi).length, score = W[model].score;
-      root.className = 'rw s' + step + ' m-' + model;
+      const sel = picks(), all = sel.concat([N - 1]), score = W[model].score;
+      root.className = 'rw s' + step;
       $$('.step').forEach((b, i) => b.setAttribute('aria-selected', String(i === step)));
       const h = new Array(N).fill(0);
       if (step > 0 && score) {
@@ -343,10 +297,8 @@
         F[i].classList.toggle('latest', i === N - 1);
       }
       $('#rw-caption').textContent = step === 0 ? 'While the task is unknown, store every moment in full, with a small register that summarises it.'
-        : step === 1 ? '“Move the grey block along the path the green block took.” ' + (score ? 'Rank every moment through its register.' : 'The agent names the moments to read.')
-          + ' ' + inside + ' of the top 3 ' + (inside === 1 ? 'is' : 'are') + ' real evidence.'
+        : step === 1 ? '“Move the grey block along the path the green block took.” Rank every moment through its register and keep the top ' + sel.length + '.'
           : 'Predict from all registers, but only ' + all.length + ' of ' + N + ' moments in detail.';
-      $('#rw-who').textContent = WHO[model];
       const ww = wires.clientWidth, wh = wires.clientHeight;      // drawn in real pixels so the dash covers each line exactly
       wires.setAttribute('viewBox', '0 0 ' + ww + ' ' + wh);
       wires.textContent = '';
@@ -381,7 +333,6 @@
       const top = sec.getBoundingClientRect().top + window.scrollY, span = sec.offsetHeight - window.innerHeight;
       window.scrollTo({ top: top + span * (Number(b.dataset.step) + 0.55) / 3, behavior: reduced ? 'auto' : 'smooth' });
     }));
-    segmented($('#rw-model'), 'model', model, (m) => { model = m; state(); });
     window.addEventListener('scroll', progress, { passive: true });
     window.addEventListener('resize', progress);
     onWidth(film, () => { slices(); if (step >= 0) state(); });
@@ -395,7 +346,7 @@
     const DATA = {
       mosaic: {
         n: 7,
-        title: 'Choosing the right evidence separates the methods',
+        title: 'Success on MOSAIC, where the instruction arrives after the experience',
         rows: [
           ['Average', 19.9, 17.6, 44.1, 43.3, 64.9, 90.3, 97.4],
           ['Store and Retrieve Blocks', 37, 26, 98, 98, 100, 98, 100], ['Store and Retrieve Blocks (6)', 19, 22, 98, 87, 82, 100, 100],
@@ -406,7 +357,7 @@
       },
       rmbench: {
         n: 4,
-        title: 'When the goal is known from the start, ReWAM stays on par with LingBot-VA',
+        title: 'Success on RMBench, where the goal is known from the start',
         rows: [
           ['Average', 8.0, 42.0, 75.8, 76.7], ['Put Back Block', 0, 90, 100, 100], ['Rearrange Blocks', 10, 89, 100, 100], ['Swap T', 18, 14, 88, 93],
           ['Swap Blocks', 5, 67, 93, 98], ['Battery Try', 16, 28, 39, 44], ['Observe & Pick Up', 12, 4, 19, 14],
@@ -414,8 +365,6 @@
         ]
       }
     };
-    const RECALL = [['Store and Retrieve Blocks', .17, .03, .80, .52], ['Store and Retrieve Blocks (6)', .09, .03, .53, .41], ['Replay Block Trajectory', .04, .00, 1.00, 1.00],
-      ['Return to K-th Light', .31, .28, .99, .99], ['Audit Tote History', .07, .00, .77, .91], ['Calibrate Relay Routes', .11, .06, .38, .99], ['Scan and Retrieve Parcels', .16, .13, .38, .49]];
     const root = $('#race'), pills = $('#race-tasks');
     let bench = 'mosaic', row = 0, live = reduced;
     const R = METHODS.map((m) => {
@@ -481,7 +430,6 @@
     }
     const avgLast = (d) => d.rows.slice(1).concat([d.rows[0]]), pc = (v, n) => (n === 'Average' ? v.toFixed(1) : String(v)), names = METHODS.map((m) => m[0]);
     table('Success on MOSAIC (%), 100 episodes per task. Oracle uses ground-truth evidence and is a reference, not a method.', names, avgLast(DATA.mosaic), pc);
-    table('Evidence recall at the first decision: share of required events found by the three retrieved chunks.', ['Random', 'ReWAM-Native', 'ReWAM-Sup', 'ReWAM-Agent'], RECALL, (v) => v.toFixed(2));
     table('Success on RMBench (%), where the goal is known from the start.', names.slice(0, 4), avgLast(DATA.rmbench), pc);
   })();
 
@@ -548,59 +496,6 @@
     xs: [8, 27, 54, 145], x: [0, 150], y: [6, 12], yt: [6, 8, 10, 12], fmt: (v) => v.toFixed(2) + ' s',
     series: [{ name: 'LingBot-VA', color: '#161b26', v: [6.75, 7.49, 8.35, 11.25] }, { name: 'ReWAM', color: '#c62828', v: [6.84, 7.02, 7.01, 7.04] }]
   });
-
-  /* ================================================================ ATH: 100 episodes that regroup */
-  (function episodes() {
-    const root = $('#wf'), tip = $('#wf-tip'), GAP = 5;
-    const E = M.ath.slice().sort((a, b) => b[4] - a[4] || b[2] - a[2]);
-    const NOTE = 'Each mark is one Audit Tote History episode with ReWAM-Sup; squares succeeded, circles failed. The task needs evidence from two past visits.';
-    let group = 'outcome';
-    const heads = [el('p', 'wf-cap'), el('p', 'wf-cap')];
-    const marks = E.map((e) => {
-      const b = el('span', 'sq ' + (e[4] ? 'ok' : 'bad'));
-      b.addEventListener('pointerenter', () => { tip.textContent = 'Scene ' + (e[0] + 1) + ', instruction ' + e[1] + ': ' + e[2] + ' of 2 visits found, ' + (e[4] ? 'success' : 'failure') + '.'; });
-      b.addEventListener('pointerleave', () => { tip.textContent = NOTE; });
-      return b;
-    });
-    root.append.apply(root, heads.concat(marks));
-    function cap(h, big, text, x, y) {
-      h.textContent = '';
-      if (big) h.append(el('b', null, big), text);
-      h.style.transform = 'translate(' + x + 'px,' + y + 'px)';
-      h.style.opacity = big ? 1 : 0;
-    }
-    function layout() {
-      const W = root.clientWidth, narrow = W < 640, size = narrow ? 18 : 26, p = size + GAP, top = 58;
-      const spot = (list, x, y, w) => {
-        const n = Math.floor((w + GAP) / p);
-        list.forEach((m, i) => { m.style.width = m.style.height = size + 'px'; m.style.transform = 'translate(' + (x + i % n * p) + 'px,' + (y + Math.floor(i / n) * p) + 'px)'; m.style.transitionDelay = i * 5 + 'ms'; });
-        return Math.ceil(list.length / n) * p;
-      };
-      if (group === 'outcome') {
-        cap(heads[0], '65 of 100', 'succeed', 0, 0);
-        cap(heads[1], '', '', 0, 0);
-        root.style.height = top + spot(marks, 0, top, W) + 'px';
-        return;
-      }
-      const full = marks.filter((m, i) => E[i][2] === 2), miss = marks.filter((m, i) => E[i][2] < 2), gap = 48;
-      cap(heads[0], '64 of 68', 'succeed when both visits are found', 0, 0);
-      if (narrow) {
-        const h = top + spot(full, 0, top, W) + 22;
-        cap(heads[1], '1 of 32', 'succeeds when either is missed', 0, h);
-        root.style.height = h + top + spot(miss, 0, h + top, W) + 'px';
-      } else {
-        const w1 = (W - gap) * 0.64, w2 = W - gap - w1;
-        cap(heads[1], '1 of 32', 'succeeds when either is missed', w1 + gap, 0);
-        root.style.height = top + Math.max(spot(full, 0, top, w1), spot(miss, w1 + gap, top, w2)) + 'px';
-      }
-    }
-    let touched = false;
-    const set = segmented($('#wf-group'), 'group', group, (g) => { touched = true; group = g; layout(); });
-    tip.textContent = NOTE;
-    onWidth(root, layout);
-    layout();
-    once(root, () => setTimeout(() => { if (!touched) set('evidence'); }, reduced ? 0 : 900), 0.6);
-  })();
 
   /* ================================================================ copy BibTeX */
   const copy = $('#copy-bib');
